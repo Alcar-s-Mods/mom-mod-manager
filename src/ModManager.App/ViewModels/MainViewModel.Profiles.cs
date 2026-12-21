@@ -1,4 +1,5 @@
 using System.Windows;
+using ModManager.App.Views;
 using ModManager.Core.Catalog;
 using ModManager.Core.Game;
 using ModManager.Core.Install;
@@ -45,36 +46,53 @@ public sealed partial class MainViewModel
             await OfferMissingAsync(result.Missing);
     }
 
-    /// <summary>Offers to install a profile's missing mods that have a GitHub source.</summary>
+    /// <summary>Offers to install a profile's missing mods, showing where each download comes from.</summary>
     private async Task OfferMissingAsync(IReadOnlyList<ProfileMod> missing)
     {
-        var installable = missing
-            .Select(m => (Mod: m, Url: ReleaseSources.HttpsOrNull(m.UpdateUrl) ?? ModCatalog.FindByGuid(m.Key)?.GitHubUrl))
-            .Where(x => x.Url != null && ReleaseSources.IsGitHubRepo(x.Url))
+        MissingMods plan = MissingMods.Sort(missing);
+        const string heading = "These mods in the profile aren't installed.";
+        var sections = new List<DialogSection>();
+        if (plan.Listed.Count > 0)
+            sections.Add(new("From the one-click list:", plan.Listed.Select(x => new DialogRow(x.Entry.Name)).ToList()));
+        if (plan.Unlisted.Count > 0)
+            sections.Add(new("Not on the one-click list. The profile says they come from these GitHub pages; only install them if you trust the author:",
+                plan.Unlisted.SelectMany(x => UnlistedRows(x.GitHubUrl, x.Mod.Name)).ToList()));
+        if (plan.ByHand.Count > 0)
+            sections.Add(new("Install by hand (no download source the manager can check):", plan.ByHand.Select(m => new DialogRow($"{m.Name} {m.Version}")).ToList()));
+
+        var installable = plan.Listed.Select(x => (Name: x.Entry.Name, Guid: x.Entry.Guid, Source: UpdateChecker.Source.For(x.Entry)))
+            .Concat(plan.Unlisted.Select(x => (Name: x.Mod.Name, Guid: x.Mod.Key,
+                Source: new UpdateChecker.Source(x.GitHubUrl, ReleaseSources.RequestUrl(x.GitHubUrl), null))))
             .ToList();
-        string list = string.Join("\n", missing.Select(m => $"• {m.Name} {m.Version}"));
         if (installable.Count == 0)
         {
-            Warn($"These mods in the profile aren't installed, and the manager doesn't know where to download them:\n\n{list}");
+            Core.AppLog.Warning(heading);
+            ChoiceDialog.Ask(heading, sections, "", ["OK"]);
             return;
         }
-        if (!Confirm($"These mods in the profile aren't installed:\n\n{list}\n\nDownload and install the {installable.Count} that have a GitHub page?"))
+        if (ChoiceDialog.Ask(heading, sections, plan.Unlisted.Count == 0
+            ? $"Download and install the {installable.Count} with a download source?"
+            : $"Download and install the {installable.Count} with a download source, {plan.Unlisted.Count} of them not on the one-click list?", ["Yes", "No"]) != 0)
             return;
-        foreach ((ProfileMod mod, string? url) in installable)
+        foreach ((string name, string guid, UpdateChecker.Source source) in installable)
         {
-            await RunAsync($"Installing {mod.Name}", async () =>
+            await RunAsync($"Installing {name}", async () =>
             {
-                ReleaseInfo? release = await _updates.LatestAsync(new CatalogEntry(mod.Key, mod.Name, "", "", url!, mod.NexusUrl));
+                ReleaseInfo? release = await _updates.ReadAsync(source, guid);
                 if (release?.DownloadUrl == null)
                 {
-                    Status = $"{mod.Name} has no zip on GitHub.";
+                    Status = $"{name} has no zip on GitHub.";
                     return;
                 }
-                await DownloadAndInstallAsync(release.DownloadUrl);
+                await DownloadAndInstallAsync(release, guid);
             }, changesFiles: true);
         }
         Refresh();
     }
+
+    /// <summary>An unlisted mod in the install question: its address on a wrapping row, then the profile's name for it on its own indented row.</summary>
+    private static DialogRow[] UnlistedRows(string url, string name) =>
+        [new(MissingMods.AddressLine(url), Wrap: true), new($"Name in the profile: {name}", Level: 1)];
 
     private void ExportProfile()
     {

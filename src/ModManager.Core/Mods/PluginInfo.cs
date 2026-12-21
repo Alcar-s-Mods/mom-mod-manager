@@ -18,4 +18,18 @@ public sealed record PluginInfo(
 
     public string? UpdateUrl => Metadata.GetValueOrDefault(UpdateUrlKey);
     public string? NexusUrl => Metadata.GetValueOrDefault(NexusUrlKey);
+
+    /// <summary>The plugin's settings file name, or null when its GUID can't name a file inside the config folder.</summary>
+    public string? ConfigFileName => ConfigNames.IsPlain(Guid + ".cfg") ? Guid + ".cfg" : null;
+}
+
+/// <summary>Settings file names that stay inside BepInEx\config.</summary>
+public static class ConfigNames
+{
+    private static readonly char[] Separators = ['\\', '/', ':'];
+
+    public static bool IsPlain(string name) =>
+        name.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase) && name == Path.GetFileName(name) &&
+        name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && name.IndexOfAny(Separators) < 0 &&
+        !name.StartsWith('.') && !name.Contains("..");
 }

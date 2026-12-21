@@ -68,9 +68,7 @@ public class UpdateTests
         """;
         var http = new FakeHttp(new() { ["https://api.github.com/repos/BepInEx/BepInEx/releases?per_page=30"] = json });
         using var fetcher = new HttpFetcher(Path.Combine(box.Root, "cache.json"), http);
-        (string version, string zip) = await BepInExSetup.LatestAsync(fetcher);
-        Assert.Equal("5.4.23.3", version);
-        Assert.Equal("https://github.com/x64.zip", zip);
+        Assert.Equal("5.4.23.3", await BepInExSetup.LatestAsync(fetcher));
     }
 
     [Fact]
@@ -117,9 +115,9 @@ public class CatalogSourceTests
     {
         string json = """
         { "format": 1, "mods": [
-          { "guid": "b.mod", "name": "Beta", "author": "Someone", "github": "https://github.com/o/beta", "nexus": "https://www.nexusmods.com/mindovermagic/mods/2" },
-          { "guid": "a.mod", "name": "Alpha", "description": "A", "github": "https://github.com/o/alpha" },
-          { "guid": "a.mod", "name": "Duplicate", "github": "https://github.com/o/dup" },
+          { "guid": "b.mod", "name": "Beta", "author": "Someone", "github": "https://github.com/o/beta", "tag": "v1", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "nexus": "https://www.nexusmods.com/mindovermagic/mods/2" },
+          { "guid": "a.mod", "name": "Alpha", "description": "A", "github": "https://github.com/o/alpha", "tag": "v1", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+          { "guid": "a.mod", "name": "Duplicate", "github": "https://github.com/o/dup", "tag": "v1", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
           { "guid": "c.mod", "name": "Not GitHub", "github": "https://example.com/c" },
           { "guid": "d.mod", "name": "Insecure", "github": "http://github.com/o/d" },
           { "name": "No guid", "github": "https://github.com/o/e" } ] }
@@ -155,7 +153,7 @@ public class CatalogSourceTests
     public void Long_descriptions_are_cut_to_one_line()
     {
         string json = "{\"format\":1,\"mods\":[{\"guid\":\"a.b\",\"name\":\"A\",\"description\":\"" + new string('x', 150) +
-                      "\",\"github\":\"https://github.com/o/r\"}]}";
+                      "\",\"github\":\"https://github.com/o/r\",\"tag\":\"v1\",\"sha256\":\"" + new string('a', 64) + "\"}]}";
         var entry = ModManager.Core.Catalog.CatalogSource.Parse(json).Single();
         Assert.Equal(ModManager.Core.Catalog.CatalogSource.MaxDescription, entry.Description.Length);
         Assert.EndsWith("\u2026", entry.Description);
@@ -215,15 +213,14 @@ public class CatalogSourceTests
     }
 
     [Fact]
-    public async Task Finds_ScriptEngine_zip_in_latest_debug_release()
+    public void BepInEx_and_ScriptEngine_installs_are_pinned()
     {
-        using var box = new Sandbox();
-        string json = """{"tag_name":"r11.2","assets":[{"name":"DemystifyExceptions_r11.2.zip","browser_download_url":"https://github.com/BepInEx/BepInEx.Debug/releases/download/r11.2/DemystifyExceptions_r11.2.zip"},{"name":"ScriptEngine_r11.2.zip","browser_download_url":"https://github.com/BepInEx/BepInEx.Debug/releases/download/r11.2/ScriptEngine_r11.2.zip"}]}""";
-        using var fetcher = new HttpFetcher(Path.Combine(box.Root, "c.json"),
-            new FakeHttp(new() { ["https://api.github.com/repos/BepInEx/BepInEx.Debug/releases/latest"] = json }));
-        (string version, string zip) = await BepInExSetup.ScriptEngineLatestAsync(fetcher);
-        Assert.Equal("r11.2", version);
-        Assert.EndsWith("/ScriptEngine_r11.2.zip", zip);
+        foreach (BepInExSetup.PinnedDownload pin in new[] { BepInExSetup.Tested, BepInExSetup.ScriptEngine })
+        {
+            Assert.StartsWith("https://github.com/BepInEx/", pin.Url);
+            Assert.Contains($"/download/{(pin.Version.StartsWith('r') ? pin.Version : "v" + pin.Version)}/", pin.Url);
+            Assert.Equal(pin.Sha256, ReleaseSources.Sha256OrNull(pin.Sha256));
+        }
     }
 
     [Fact]

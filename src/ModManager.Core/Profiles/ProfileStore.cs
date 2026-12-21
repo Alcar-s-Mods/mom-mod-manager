@@ -49,7 +49,20 @@ public sealed class ProfileStore
     /// <summary>Reads a shared profile file and saves it under its own name.</summary>
     public Profile Import(string path)
     {
-        Profile profile = Profile.FromJson(File.ReadAllText(path));
+        string json;
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (stream.Length > Profile.MaxFileBytes)
+                throw new InstallException("That file is too large to be a mod profile.");
+            var buffer = new byte[Profile.MaxFileBytes + 1];
+            int read = 0, n;
+            while (read < buffer.Length && (n = stream.Read(buffer, read, buffer.Length - read)) > 0)
+                read += n;
+            if (read > Profile.MaxFileBytes)
+                throw new InstallException("That file is too large to be a mod profile.");
+            json = new System.Text.UTF8Encoding(false).GetString(buffer, 0, read).TrimStart('\uFEFF');
+        }
+        Profile profile = Profile.FromJson(json);
         Save(profile);
         return profile;
     }

@@ -11,6 +11,7 @@ public sealed class AppPaths
     public string Staging => Path.Combine(Root, "staging");
     public string Profiles => Path.Combine(Root, "profiles");
     public string SaveBackups => Path.Combine(Root, "save-backups");
+    public string PatcherBackups => Path.Combine(Root, "patcher-backups");
 
     public AppPaths(string root)
     {

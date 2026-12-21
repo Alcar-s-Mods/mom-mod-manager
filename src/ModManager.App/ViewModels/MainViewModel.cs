@@ -550,7 +550,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_game == null || item.Unit.Main == null)
             return null;
-        string path = Path.Combine(_game.Config, item.Unit.Main.Guid + ".cfg");
+        if (item.Unit.Main.ConfigFileName is not { } name)
+            return null;
+        string path = Path.Combine(_game.Config, name);
         return File.Exists(path) ? path : null;
     }
 
@@ -571,7 +573,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Status = "Done.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InstallException
-                                      or HttpRequestException or InvalidOperationException or TaskCanceledException)
+                                      or HttpRequestException or InvalidOperationException or TaskCanceledException or InvalidDataException)
         {
             AppLog.Error($"{what} failed.", e);
             Status = $"{what} failed.";

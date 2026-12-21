@@ -37,23 +37,26 @@ public sealed partial class MainViewModel
         Refresh();
     }
 
-    private InstallResult InstallZip(string zip)
+    private InstallResult InstallZip(string zip, string? expectedGuid = null)
     {
         AutoBackUpSaves("Before installing or updating mods");
-        InstallResult result = new ZipInstaller(_game!, _paths, _backups).Install(zip, _library!);
+        InstallResult result = new ZipInstaller(_game!, _paths, _backups).Install(zip, _library!, expectedGuid,
+            others => Confirm($"This download would also replace:\n\n{string.Join("\n", others.Select(o => "• " + o))}\n\nReplace them? Copies are kept so you can roll back."));
         _backups.Prune(ModBackupsKept);
         string replaced = result.Replaced.Count > 0 ? $" (replaced v{result.Replaced[0].Version})" : "";
         Status = $"Installed {string.Join(", ", result.Installed.Select(Path.GetFileName))}{replaced}.";
         return result;
     }
 
-    private Task DownloadAndInstallAsync(string url) => WithDownloadAsync(url, zip => InstallZip(zip));
+    /// <summary>Downloads a known mod's release, checks its checksum when one is published, and installs it only if it holds that mod.</summary>
+    private Task DownloadAndInstallAsync(ReleaseInfo release, string expectedGuid) =>
+        WithDownloadAsync(release.DownloadUrl!, release.Sha256, zip => InstallZip(zip, expectedGuid));
 
     /// <summary>Downloads a file to the downloads folder, hands it to <paramref name="use"/>, then deletes it.</summary>
-    private async Task WithDownloadAsync(string url, Action<string> use)
+    private async Task WithDownloadAsync(string url, string? sha256, Action<string> use)
     {
         string file = Path.Combine(_paths.Downloads, Path.GetFileName(new Uri(url).LocalPath));
-        await _http.DownloadAsync(url, file);
+        await _http.DownloadAsync(url, file, sha256);
         try { use(file); }
         finally { File.Delete(file); }
     }
@@ -69,7 +72,7 @@ public sealed partial class MainViewModel
         }
         NotesHistory.Record(item.Guid, release.Version, release.Notes);
         await RunAsync($"Updating {item.Name} to v{VersionText.Display(release.Version)}",
-            () => DownloadAndInstallAsync(release.DownloadUrl), changesFiles: true);
+            () => DownloadAndInstallAsync(release, item.Guid), changesFiles: true);
         Refresh();
     }
 
@@ -83,15 +86,15 @@ public sealed partial class MainViewModel
         var failed = new List<string>();
         await RunAsync($"Updating {targets.Count} mods", async () =>
         {
-            foreach ((string name, _, ReleaseInfo release) in targets)
+            foreach ((string name, string guid, ReleaseInfo release) in targets)
             {
                 Status = $"Updating {name} to v{VersionText.Display(release.Version)}...";
                 try
                 {
-                    await DownloadAndInstallAsync(release.DownloadUrl!);
+                    await DownloadAndInstallAsync(release, guid);
                     done.Add(name);
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InstallException or HttpRequestException or TaskCanceledException)
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InstallException or HttpRequestException or TaskCanceledException or InvalidDataException)
                 {
                     failed.Add($"{name} ({e.Message})");
                 }
@@ -111,7 +114,7 @@ public sealed partial class MainViewModel
             _lastUpdates = result.Updates;
             await CheckBepInExAsync();
             await CheckSelfAsync();
-            string bepInEx = BepInExUpdateAvailable ? $" BepInEx {_bepInExLatest} is available on the BepInEx tab." : "";
+            string bepInEx = BepInExUpdateAvailable ? $" BepInEx {BepInExSetup.Tested.Version} is available on the BepInEx tab." : "";
             string unpublished = result.NotPublished.Count == 0 ? ""
                 : $" Not checked, no public release yet: {string.Join(", ", result.NotPublished)}.";
             Status = (result.Errors.Count > 0
@@ -132,7 +135,7 @@ public sealed partial class MainViewModel
                 Status = $"{item.Name} has no zip to install on GitHub; its page was opened instead.";
                 return;
             }
-            await DownloadAndInstallAsync(release.DownloadUrl);
+            await DownloadAndInstallAsync(release, item.Entry.Guid);
         }, changesFiles: true);
         Refresh();
     }
@@ -159,7 +162,7 @@ public sealed partial class MainViewModel
                 File.Copy(config!, config + ".bak", overwrite: true);
                 File.Delete(config!);
             }
-            await DownloadAndInstallAsync(release.DownloadUrl);
+            await DownloadAndInstallAsync(release, item.Guid);
             Status = $"Reinstalled {item.Name} {VersionText.Display(release.Version)}." +
                      (resetSettings ? " Its settings return to defaults the next time you start the game." : "");
         }, changesFiles: true);
@@ -291,17 +294,23 @@ public sealed partial class MainViewModel
     private async Task InstallBepInExAsync(bool ask)
     {
         BepInExStatus status = BepInExSetup.Status(_game!);
-        string question = BepInExUpdateAvailable
-            ? $"Update BepInEx from {status.Version} to {_bepInExLatest}? Your mods and settings are kept."
+        bool unknown = status.Installed && !VersionText.TryParse(status.Version, out _);
+        bool downgrade = status.Installed && VersionText.IsNewer(status.Version, BepInExSetup.Tested.Version);
+        string question = unknown
+            ? $"The installed BepInEx version can't be read. Replace it with the tested BepInEx {BepInExSetup.Tested.Version}? Your mods and settings are kept."
+            : BepInExUpdateAvailable
+            ? $"Update BepInEx from {status.Version} to {BepInExSetup.Tested.Version}? Your mods and settings are kept."
+            : downgrade
+            ? $"BepInEx {status.Version} is installed, which is newer than the version tested with the manager. Replace it with the tested {BepInExSetup.Tested.Version} (older)? Your mods and settings are kept."
             : status.Installed
-            ? $"{status.Describe()} is installed. Reinstall the latest BepInEx 5? Your mods and settings are kept."
+            ? $"{status.Describe()} is installed. Reinstall BepInEx {BepInExSetup.Tested.Version}? Your mods and settings are kept."
             : "Mods for Mind Over Magic need BepInEx, a free mod loader. Download it from its official GitHub page and install it into the game folder now?\n\nYou can also do this later from the Getting Started guide.";
-        if (ask && !Confirm(question))
+        if ((ask || downgrade || unknown) && !Confirm(question))
             return;
         await RunAsync("Installing BepInEx", async () =>
         {
-            (string version, string url) = await BepInExSetup.LatestAsync(_http);
-            await WithDownloadAsync(url, zip => BepInExSetup.InstallFromZip(zip, _game!, _paths.Staging));
+            (string version, string url, string sha256) = BepInExSetup.Tested;
+            await WithDownloadAsync(url, sha256, zip => BepInExSetup.InstallFromZip(zip, _game!, _paths.Staging));
             Status = $"BepInEx {version} installed. Start the game once so it can finish setting up.";
         }, changesFiles: true);
         Refresh();

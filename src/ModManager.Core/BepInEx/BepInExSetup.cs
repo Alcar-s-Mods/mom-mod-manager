@@ -66,8 +66,21 @@ public static partial class BepInExSetup
         File.WriteAllText(ini, text[..m.Index] + line + text[(m.Index + m.Length)..]);
     }
 
-    /// <summary>The newest stable BepInEx 5 release for Windows x64: its version and zip.</summary>
-    public static async Task<(string Version, string ZipUrl)> LatestAsync(HttpFetcher http, CancellationToken ct = default)
+    /// <summary>A download the manager installs only at this exact version and SHA-256.</summary>
+    public sealed record PinnedDownload(string Version, string Url, string Sha256);
+
+    /// <summary>The tested BepInEx 5 for Windows x64. Newer releases are shown, not installed, until a manager update moves this pin.</summary>
+    public static readonly PinnedDownload Tested = new("5.4.23.6",
+        "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_win_x64_5.4.23.6.zip",
+        "6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755");
+
+    /// <summary>The tested ScriptEngine (BepInEx.Debug) for developers.</summary>
+    public static readonly PinnedDownload ScriptEngine = new("r11.2",
+        "https://github.com/BepInEx/BepInEx.Debug/releases/download/r11.2/ScriptEngine_r11.2.zip",
+        "6092e582b3f79c518a549503e5f13d65c5d74f0d6381366dd444e592cde13233");
+
+    /// <summary>The newest stable BepInEx 5 version for Windows x64 on GitHub, shown for information.</summary>
+    public static async Task<string> LatestAsync(HttpFetcher http, CancellationToken ct = default)
     {
         string json = await http.GetStringAsync(ReleasesUrl, ct).ConfigureAwait(false);
         using JsonDocument doc = JsonDocument.Parse(json);
@@ -78,27 +91,10 @@ public static partial class BepInExSetup
                             release.TryGetProperty("draft", out JsonElement draft) && draft.GetBoolean();
             if (unstable || tag == null || !tag.TrimStart('v', 'V').StartsWith("5."))
                 continue;
-            string? zip = ReleaseSources.ZipAsset(release, WindowsX64Asset());
-            if (zip != null)
-                return (tag.TrimStart('v', 'V'), zip);
+            if (ReleaseSources.ZipAsset(release, WindowsX64Asset()) != null)
+                return tag.TrimStart('v', 'V');
         }
         throw new InvalidOperationException("No BepInEx 5 release for Windows x64 was found on GitHub.");
-    }
-
-    private const string ScriptEngineLatestUrl = "https://api.github.com/repos/BepInEx/BepInEx.Debug/releases/latest";
-
-    [GeneratedRegex(@"^ScriptEngine.*\.zip$", RegexOptions.IgnoreCase)]
-    private static partial Regex ScriptEngineAsset();
-
-    /// <summary>The latest ScriptEngine release (BepInEx.Debug): its tag and zip.</summary>
-    public static async Task<(string Version, string ZipUrl)> ScriptEngineLatestAsync(HttpFetcher http, CancellationToken ct = default)
-    {
-        string json = await http.GetStringAsync(ScriptEngineLatestUrl, ct).ConfigureAwait(false);
-        using JsonDocument doc = JsonDocument.Parse(json);
-        string? zip = ReleaseSources.ZipAsset(doc.RootElement, ScriptEngineAsset());
-        return zip != null
-            ? (ReleaseSources.Str(doc.RootElement, "tag_name") ?? "", zip)
-            : throw new InvalidOperationException("The latest BepInEx.Debug release has no ScriptEngine zip.");
     }
 
     /// <summary>Whether <paramref name="latest"/> is newer than the installed BepInEx.</summary>

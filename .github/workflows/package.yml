@@ -6,37 +6,60 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   package:
     # windows-2022 has Inno Setup 6 preinstalled.
     runs-on: windows-2022
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '8.0.x'
       - name: Package
         shell: pwsh
         run: ./tools/package.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mod-manager
           path: |
             dist/MindOverMagicModManager-*.zip
             dist/MindOverMagicModManager-Setup-*.exe
-      - name: Draft release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+            CHANGELOG.md
+
+  draft-release:
+    # Only tag pushes draft a release, and only when the tag has none yet.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: mod-manager
+          path: out
+      - name: Draft release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
-          $tag = '${{ github.ref_name }}'
-          $lines = Get-Content CHANGELOG.md
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "A release for $env:TAG already exists; leaving it as it is."
+            exit 0
+          }
+          $lines = Get-Content (Get-ChildItem out -Recurse -Filter CHANGELOG.md | Select-Object -First 1).FullName
           $start = ($lines | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
           $next = ($lines | Select-Object -Skip $start | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
           $notes = if ($next) { $lines[$start..($start + $next - 2)] } else { $lines[$start..($lines.Count - 1)] }
           $notes -join "`n" | Set-Content release-notes.md
-          $files = Get-ChildItem dist -Include 'MindOverMagicModManager-*.zip', 'MindOverMagicModManager-Setup-*.exe' -Recurse | ForEach-Object FullName
-          gh release create $tag @files --draft --title "Mind Over Magic Mod Manager $($tag.TrimStart('v'))" --notes-file release-notes.md
+          $files = Get-ChildItem out -Recurse -Include 'MindOverMagicModManager-*.zip', 'MindOverMagicModManager-Setup-*.exe' | ForEach-Object FullName
+          gh release create $env:TAG @files --draft --title "Mind Over Magic Mod Manager $($env:TAG.TrimStart('v'))" --notes-file release-notes.md

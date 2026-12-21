@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace ModManager.Core.Updates;
 
-/// <summary>A version a source offers: where to read about it and, for GitHub releases, the zip to install.</summary>
-public sealed record ReleaseInfo(Version Version, string? PageUrl, string? DownloadUrl, string? NexusUrl, string? Notes = null);
+/// <summary>A version a source offers: where to read about it and, for GitHub releases, the zip to install and its SHA-256.</summary>
+public sealed record ReleaseInfo(Version Version, string? PageUrl, string? DownloadUrl, string? NexusUrl, string? Notes = null, string? Sha256 = null);
 
 /// <summary>
 /// Reads the same three answers Mod Menu reads from a mod's ModMenu.UpdateUrl:
@@ -13,7 +13,7 @@ public sealed record ReleaseInfo(Version Version, string? PageUrl, string? Downl
 /// </summary>
 public static partial class ReleaseSources
 {
-    [GeneratedRegex(@"^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^https://github\.com/([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?$", RegexOptions.IgnoreCase)]
     private static partial Regex GitHubRepo();
 
     /// <summary>The address to request for a mod's update URL: GitHub's API for a repository, else the URL itself.</summary>
@@ -27,6 +27,60 @@ public static partial class ReleaseSources
 
     public static bool IsGitHubRepo(string url) => GitHubRepo().IsMatch(url.Trim());
 
+    /// <summary>GitHub's API address for one tagged release of a repository.</summary>
+    public static string TagUrl(string repoUrl, string tag)
+    {
+        Match m = GitHubRepo().Match(repoUrl.Trim());
+        if (!m.Success)
+            throw new ArgumentException($"Not a GitHub repository: {repoUrl}");
+        return $"https://api.github.com/repos/{m.Groups[1].Value}/{m.Groups[2].Value}/releases/tags/{Uri.EscapeDataString(tag)}";
+    }
+
+    /// <summary>The GitHub owner of a repository address, or null.</summary>
+    public static string? GitHubOwner(string repoUrl)
+    {
+        Match m = GitHubRepo().Match(repoUrl.Trim());
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    /// <summary>The GitHub owner behind an address on github.com or raw.githubusercontent.com; null for any other host.</summary>
+    public static string? HostedOwner(string url)
+    {
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? uri) || uri.Segments.Length < 2)
+            return null;
+        bool github = uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+                      uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+        return github ? uri.Segments[1].TrimEnd('/') : null;
+    }
+
+    /// <summary>Whether <paramref name="name"/> contains <paramref name="word"/> once look-alike characters are folded (1, i, |, ! to l; 0 to o; 4, @ to a; 3 to e; 5, $ to s; 7 to t; 8 to b; separators dropped).</summary>
+    public static bool LooksLike(string name, string word)
+    {
+        static string Fold(string s) => new(s.ToLowerInvariant()
+            .Where(c => c is not ('-' or '_' or '.'))
+            .Select(c => c switch
+            {
+                '1' or 'i' or '|' or '!' => 'l',
+                '0' => 'o',
+                '4' or '@' => 'a',
+                '3' => 'e',
+                '5' or '$' => 's',
+                '7' => 't',
+                '8' => 'b',
+                _ => c,
+            }).ToArray());
+        return Fold(name).Contains(Fold(word), StringComparison.Ordinal);
+    }
+
+    /// <summary>A lowercase 64-digit SHA-256, or null.</summary>
+    public static string? Sha256OrNull(string? text)
+    {
+        text = text?.Trim().ToLowerInvariant();
+        if (text != null && text.StartsWith("sha256:", StringComparison.Ordinal))
+            text = text["sha256:".Length..];
+        return text is { Length: 64 } && text.All(Uri.IsHexDigit) ? text : null;
+    }
+
     /// <summary>The offered version for <paramref name="guid"/>, or null if the answer doesn't name one.</summary>
     public static ReleaseInfo? Parse(string updateUrl, string guid, string json)
     {
@@ -34,7 +88,10 @@ public static partial class ReleaseSources
         JsonElement root = doc.RootElement;
 
         if (IsGitHubRepo(updateUrl))
-            return Make(Str(root, "tag_name"), Str(root, "html_url"), ZipAsset(root), null, Str(root, "body"));
+        {
+            (string? zip, string? sha) = ZipAssetWithDigest(root);
+            return Make(Str(root, "tag_name"), Str(root, "html_url"), zip, null, Str(root, "body")) is { } r ? r with { Sha256 = sha } : null;
+        }
 
         if (root.TryGetProperty("mods", out JsonElement mods) && mods.ValueKind == JsonValueKind.Array)
         {
@@ -48,18 +105,21 @@ public static partial class ReleaseSources
     }
 
     /// <summary>The first .zip attached to a GitHub release.</summary>
-    internal static string? ZipAsset(JsonElement release, Regex? namePattern = null)
+    internal static string? ZipAsset(JsonElement release, Regex? namePattern = null) => ZipAssetWithDigest(release, namePattern).Url;
+
+    /// <summary>The first .zip attached to a GitHub release, with the SHA-256 GitHub publishes for it.</summary>
+    internal static (string? Url, string? Sha256) ZipAssetWithDigest(JsonElement release, Regex? namePattern = null)
     {
         if (!release.TryGetProperty("assets", out JsonElement assets) || assets.ValueKind != JsonValueKind.Array)
-            return null;
+            return (null, null);
         foreach (JsonElement asset in assets.EnumerateArray())
         {
             string? name = Str(asset, "name");
             if (name != null && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
                 (namePattern == null || namePattern.IsMatch(name)))
-                return HttpsOrNull(Str(asset, "browser_download_url"));
+                return (HttpsOrNull(Str(asset, "browser_download_url")), Sha256OrNull(Str(asset, "digest")));
         }
-        return null;
+        return (null, null);
     }
 
     private static ReleaseInfo? Make(string? version, string? page, string? download, string? nexus, string? notes = null) =>

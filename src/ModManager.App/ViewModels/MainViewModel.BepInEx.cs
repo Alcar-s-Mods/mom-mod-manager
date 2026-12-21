@@ -23,11 +23,14 @@ public sealed partial class MainViewModel
                 return "Choose the game folder first.";
             BepInExStatus s = BepInExSetup.Status(_game);
             string installed = s.Installed ? $"Installed: {s.Version ?? "unknown version"}" : "Not installed";
-            return _bepInExLatest == null ? installed : $"{installed}   ·   Latest: {_bepInExLatest}";
+            string tested = $"{installed}   ·   Installs: {BepInExSetup.Tested.Version}";
+            return _bepInExLatest != null && VersionText.IsNewer(_bepInExLatest, BepInExSetup.Tested.Version)
+                ? $"{tested}   ·   Newer on GitHub: {_bepInExLatest}, not tested yet"
+                : tested;
         }
     }
 
-    public bool BepInExUpdateAvailable => _game != null && BepInExSetup.IsUpdate(BepInExSetup.Status(_game), _bepInExLatest);
+    public bool BepInExUpdateAvailable => _game != null && BepInExSetup.IsUpdate(BepInExSetup.Status(_game), BepInExSetup.Tested.Version);
     public string BepInExButtonText => NeedsBepInEx ? "Install" : "Update";
 
     public Command UpdateBepInExCommand => _updateBepInEx ??=
@@ -52,8 +55,8 @@ public sealed partial class MainViewModel
     {
         await RunAsync("Installing ScriptEngine", async () =>
         {
-            (string version, string url) = await BepInExSetup.ScriptEngineLatestAsync(_http);
-            await DownloadAndInstallAsync(url);
+            (string version, string url, string sha256) = BepInExSetup.ScriptEngine;
+            await WithDownloadAsync(url, sha256, zip => InstallZip(zip));
             Directory.CreateDirectory(Path.Combine(_game!.BepInEx, "scripts"));
             Status = $"ScriptEngine {version} installed. Put development builds (with their .pdb) in BepInEx\\scripts.";
         }, changesFiles: true);
@@ -103,7 +106,7 @@ public sealed partial class MainViewModel
     {
         try
         {
-            (_bepInExLatest, _) = await BepInExSetup.LatestAsync(_http);
+            _bepInExLatest = await BepInExSetup.LatestAsync(_http);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException) { }
         RaiseBepInEx();
@@ -123,11 +126,17 @@ public sealed partial class MainViewModel
         ReleaseInfo release = _selfUpdate!;
         if (exe == null || !Confirm($"Update to Mod Manager {VersionText.Display(release.Version)}? It restarts when done."))
             return;
+        if (release.Sha256 == null)
+        {
+            Warn("This update has no published checksum, so the Mod Manager can't check it. Its download page was opened instead.");
+            Shell.OpenUrl(release.PageUrl);
+            return;
+        }
         await RunAsync("Updating the Mod Manager", async () =>
         {
             string zip = Path.Combine(_paths.Downloads, "mod-manager-update.zip");
             Directory.CreateDirectory(_paths.Downloads);
-            await _http.DownloadAsync(release.DownloadUrl!, zip);
+            await _http.DownloadAsync(release.DownloadUrl!, zip, release.Sha256);
             SelfUpdate.Apply(zip, exe, _paths.Staging);
             File.Delete(zip);
             Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });

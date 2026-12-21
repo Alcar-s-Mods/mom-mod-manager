@@ -5,6 +5,9 @@
         WindowStartupLocation="CenterOwner" Style="{StaticResource AppWindow}" ShowInTaskbar="False">
   <StackPanel Margin="16">
     <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" TextWrapping="Wrap" />
+    <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="Sections" />
+    </ScrollViewer>
     <TextBlock x:Name="Body" Margin="0,8,0,16" TextWrapping="Wrap" />
     <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" />
   </StackPanel>

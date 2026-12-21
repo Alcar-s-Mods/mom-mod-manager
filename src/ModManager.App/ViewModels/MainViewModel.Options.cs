@@ -150,11 +150,14 @@ public sealed partial class MainViewModel
     private void DeleteAllModBackups()
     {
         if (!Confirm($"Delete all {ModBackupList.Count} older mod versions ({Size.Text(_modBackupBytes)}) for good?\n\n" +
-                     "Roll back won't be available until mods are updated again, and uninstalled mods can't be brought back."))
+                     "Roll back won't be available until mods are updated again, and uninstalled mods can't be brought back. " +
+                     "Saved copies of replaced patcher files are deleted too."))
             return;
         try
         {
             _backups.DeleteAll();
+            if (Directory.Exists(_paths.PatcherBackups))
+                Directory.Delete(_paths.PatcherBackups, recursive: true);
             Status = "All older mod versions deleted.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Warn(e.Message); }

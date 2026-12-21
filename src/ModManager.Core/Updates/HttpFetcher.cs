@@ -22,9 +22,16 @@ public sealed class HttpFetcher : IDisposable
         _cacheFile = cacheFile;
         _http = handler == null ? new HttpClient() : new HttpClient(handler);
         _http.Timeout = TimeSpan.FromSeconds(20);
+        _http.MaxResponseContentBufferSize = MaxAnswerBytes;
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("MindOverMagicModManager", "1.0"));
         _cache = LoadCache(cacheFile);
     }
+
+    /// <summary>Largest answer a request may return; downloads stream and aren't limited by it.</summary>
+    public const int MaxAnswerBytes = 4 * 1024 * 1024;
+
+    /// <summary>Largest answer kept in the cache.</summary>
+    public const int MaxCachedChars = 1024 * 1024;
 
     /// <summary>The body at <paramref name="url"/>, from the cache when the server says it hasn't changed.</summary>
     public async Task<string> GetStringAsync(string url, CancellationToken ct = default)
@@ -60,7 +67,7 @@ public sealed class HttpFetcher : IDisposable
         response.EnsureSuccessStatusCode();
 
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (response.Headers.ETag != null)
+        if (response.Headers.ETag != null && body.Length <= MaxCachedChars)
         {
             lock (_lock)
             {
@@ -71,15 +78,49 @@ public sealed class HttpFetcher : IDisposable
         return body;
     }
 
-    /// <summary>Downloads a file (a release zip) to <paramref name="path"/>.</summary>
-    public async Task DownloadAsync(string url, string path, CancellationToken ct = default)
+    /// <summary>Largest file a download may be.</summary>
+    public const long MaxDownloadBytes = 1L << 30;
+
+    /// <summary>
+    /// Downloads a file (a release zip) to <paramref name="path"/>. With <paramref name="sha256"/>, a file that doesn't match it
+    /// is deleted and <see cref="InvalidDataException"/> is thrown.
+    /// </summary>
+    public async Task DownloadAsync(string url, string path, string? sha256 = null, CancellationToken ct = default)
     {
         RequireHttps(url);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         using HttpResponseMessage response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        await using FileStream file = File.Create(path);
-        await response.Content.CopyToAsync(file, ct).ConfigureAwait(false);
+        if (response.Content.Headers.ContentLength > MaxDownloadBytes)
+            throw new InvalidDataException("The download is larger than 1 GB, so it wasn't saved.");
+        string actual;
+        try
+        {
+            await using (FileStream file = File.Create(path))
+            await using (Stream body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false))
+            {
+                using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+                byte[] buffer = new byte[81920];
+                long total = 0;
+                int read;
+                while ((read = await body.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                {
+                    total += read;
+                    if (total > MaxDownloadBytes)
+                        throw new InvalidDataException("The download is larger than 1 GB, so it wasn't saved.");
+                    hash.AppendData(buffer, 0, read);
+                    await file.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                }
+                actual = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+            }
+            if (sha256 != null && !string.Equals(actual, sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The download doesn't match the checksum published with it, so it wasn't used. Try again later.");
+        }
+        catch
+        {
+            File.Delete(path);
+            throw;
+        }
     }
 
     private static void RequireHttps(string url)

@@ -8,9 +8,11 @@ namespace ModManager.Core.Catalog;
 /// new release of the manager. The built-in list is used when the file can't be read.
 /// <code>
 /// { "format": 1, "mods": [ { "guid": "...", "name": "...", "description": "...",
-///   "author": "Name" (optional; the GitHub owner when missing), "github": "https://github.com/owner/repo", "nexus": "https://www.nexusmods.com/mindovermagic/mods/1" } ] }
+///   "author": "Name" (optional; the GitHub owner when missing), "github": "https://github.com/owner/repo", "nexus": "https://www.nexusmods.com/mindovermagic/mods/1",
+///   "tag": "v1.0.0", "sha256": "..." (the reviewed release and its zip's SHA-256) } ] }
 /// </code>
 /// Entries need a GUID, a name and a GitHub repository address; anything else is skipped.
+/// Entries outside <see cref="ModCatalog.TrustedOwner"/> also need a tag and SHA-256, so only a reviewed release installs.
 /// </summary>
 public static class CatalogSource
 {
@@ -49,16 +51,21 @@ public static class CatalogSource
         foreach (JsonElement m in mods.EnumerateArray())
         {
             string? guid = ReleaseSources.Str(m, "guid")?.Trim();
-            string? name = ReleaseSources.Str(m, "name")?.Trim();
+            string? name = ReleaseSources.Str(m, "name") is { } n ? Profiles.Profile.OneLine(n, 60) : null;
             string? github = ReleaseSources.HttpsOrNull(ReleaseSources.Str(m, "github"));
             if (string.IsNullOrEmpty(guid) || string.IsNullOrEmpty(name) || github == null ||
                 !ReleaseSources.IsGitHubRepo(github) || !seen.Add(guid))
                 continue;
-            string author = ReleaseSources.Str(m, "author")?.Trim() is { Length: > 0 } a ? a
+            string author = ReleaseSources.Str(m, "author") is { } rawAuthor && Profiles.Profile.OneLine(rawAuthor, 40) is { Length: > 0 } a ? a
                 : ModCatalog.Entries.FirstOrDefault(e => e.Guid.Equals(guid, StringComparison.OrdinalIgnoreCase))?.Author
                   ?? new Uri(github).Segments[1].TrimEnd('/');
-            list.Add(new CatalogEntry(guid, name, author, Shorten(ReleaseSources.Str(m, "description")?.Trim() ?? ""), github,
-                ReleaseSources.HttpsOrNull(ReleaseSources.Str(m, "nexus"))));
+            string? tag = ReleaseSources.Str(m, "tag")?.Trim() is { Length: > 0 } t ? t : null;
+            string? sha = ReleaseSources.Sha256OrNull(ReleaseSources.Str(m, "sha256"));
+            bool trusted = string.Equals(ReleaseSources.GitHubOwner(github), ModCatalog.TrustedOwner, StringComparison.OrdinalIgnoreCase);
+            if ((tag == null) != (sha == null) || !trusted && tag == null)
+                continue;
+            list.Add(new CatalogEntry(guid, name, author, Shorten(Profiles.Profile.OneLine(ReleaseSources.Str(m, "description") ?? "", 200)), github,
+                ReleaseSources.HttpsOrNull(ReleaseSources.Str(m, "nexus")), tag, sha));
         }
         return list.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }

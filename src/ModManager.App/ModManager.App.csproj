@@ -8,13 +8,13 @@
     <AssemblyName>MindOverMagicModManager</AssemblyName>
     <ApplicationIcon>Assets\mod-manager.ico</ApplicationIcon>
     <AssemblyTitle>Mind Over Magic Mod Manager</AssemblyTitle>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <!-- Release zip: one self-contained exe, no .NET install needed (see tools/package.ps1). -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>

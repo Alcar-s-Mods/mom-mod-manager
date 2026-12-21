@@ -1,7 +1,14 @@
 namespace ModManager.Core.Catalog;
 
-/// <summary>A released mod the manager can install in one click from its GitHub release.</summary>
-public sealed record CatalogEntry(string Guid, string Name, string Author, string Description, string GitHubUrl, string? NexusUrl);
+/// <summary>
+/// A released mod the manager can install in one click from its GitHub release.
+/// A pinned entry names the reviewed release (<paramref name="Tag"/>) and its zip's SHA-256; only that release is installed.
+/// </summary>
+public sealed record CatalogEntry(string Guid, string Name, string Author, string Description, string GitHubUrl, string? NexusUrl,
+    string? Tag = null, string? Sha256 = null)
+{
+    public bool IsPinned => Tag != null && Sha256 != null;
+}
 
 /// <summary>
 /// Built-in fallback for the one-click list (the live list is <see cref="CatalogSource"/>).
@@ -24,6 +31,9 @@ public static class ModCatalog
             "Name your chests, spot full or overallocated ones, and manage all storage from one window.",
             "https://github.com/Alcar-s-Mods/mom-storage-manager", "https://www.nexusmods.com/mindovermagic/mods/10"),
     ];
+
+    /// <summary>The GitHub owner whose list entries may follow their latest release without a pin.</summary>
+    public const string TrustedOwner = "Alcar-s-Mods";
 
     /// <summary>The game's Nexus Mods page, where many mods beyond this list are shared.</summary>
     public const string NexusGamePage = "https://www.nexusmods.com/mindovermagic/mods";

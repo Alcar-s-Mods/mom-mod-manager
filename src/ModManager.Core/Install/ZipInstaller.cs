@@ -36,7 +36,10 @@ public sealed class ZipInstaller
         _backups = backups;
     }
 
-    public InstallResult Install(string zipPath, ModLibrary library)
+    /// <param name="expectedGuid">For downloads of a known mod: the zip must contain this plugin.</param>
+    /// <param name="confirmOthers">For downloads of a known mod: asked, with their names, before other installed mods or patcher files are replaced.</param>
+    public InstallResult Install(string zipPath, ModLibrary library, string? expectedGuid = null,
+        Func<IReadOnlyList<string>, bool>? confirmOthers = null)
     {
         string staging = Path.Combine(_paths.Staging, Guid.NewGuid().ToString("N"));
         string wrapFolder = staging + "-wrap";
@@ -44,6 +47,8 @@ public sealed class ZipInstaller
         {
             ExtractSafely(zipPath, staging);
             Layout layout = Analyze(staging, Path.GetFileNameWithoutExtension(zipPath), wrapFolder);
+            if (expectedGuid != null)
+                CheckExpected(layout, library, expectedGuid, confirmOthers);
             return Apply(layout, library);
         }
         finally
@@ -54,11 +59,21 @@ public sealed class ZipInstaller
         }
     }
 
-    /// <summary>Extracts the zip, refusing entries that would land outside the target folder.</summary>
+    /// <summary>Saved copies of overwritten patcher files to keep, newest first.</summary>
+    internal const int PatcherBackupsKept = 3;
+
+    /// <summary>Most files and bytes a zip may unpack to.</summary>
+    internal const int MaxEntries = 20000;
+    internal const long MaxUnpackedBytes = 1L << 30;
+
+    /// <summary>Extracts the zip, refusing entries that would land outside the target folder and zips that unpack too large.</summary>
     internal static void ExtractSafely(string zipPath, string target)
     {
         string root = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
         using ZipArchive zip = ZipFile.OpenRead(zipPath);
+        if (zip.Entries.Count > MaxEntries || zip.Entries.Sum(e => e.Length) > MaxUnpackedBytes)
+            throw new InstallException("The zip unpacks to more than 1 GB or 20,000 files, so it wasn't installed.");
+        long written = 0;
         foreach (ZipArchiveEntry entry in zip.Entries)
         {
             string relative = entry.FullName.Replace('\\', '/');
@@ -71,7 +86,19 @@ public sealed class ZipInstaller
                 continue;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            entry.ExtractToFile(dest, overwrite: true);
+            using (Stream input = entry.Open())
+            using (FileStream output = File.Create(dest))
+            {
+                byte[] buffer = new byte[81920];
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    written += read;
+                    if (written > MaxUnpackedBytes)
+                        throw new InstallException("The zip unpacks to more than 1 GB, so it wasn't installed.");
+                    output.Write(buffer, 0, read);
+                }
+            }
         }
     }
 
@@ -118,6 +145,35 @@ public sealed class ZipInstaller
         return new Layout([wrapped], null, null);
     }
 
+    /// <summary>
+    /// Refuses a zip without <paramref name="expectedGuid"/>, and asks before it replaces any other installed mod
+    /// (by plugin GUID or by folder name) or an existing patcher file.
+    /// </summary>
+    private void CheckExpected(Layout layout, ModLibrary library, string expectedGuid, Func<IReadOnlyList<string>, bool>? confirmOthers)
+    {
+        List<string> guids = layout.PluginEntries.SelectMany(PluginsIn).Select(p => p.Guid).ToList();
+        if (!guids.Contains(expectedGuid, StringComparer.OrdinalIgnoreCase))
+            throw new InstallException($"The download doesn't contain the mod it was meant to install ({expectedGuid}), so nothing was changed.");
+        library.Refresh();
+        var targets = new HashSet<string>(
+            layout.PluginEntries.Select(Path.GetFileName).SelectMany(name => new[] { Path.Combine(_game.Plugins, name!), Path.Combine(_game.DisabledPlugins, name!) }),
+            StringComparer.OrdinalIgnoreCase);
+        var others = library.Units
+            .Where(u => u.State != ModState.DevScript && !u.Guids.Contains(expectedGuid, StringComparer.OrdinalIgnoreCase) &&
+                        (u.Guids.Intersect(guids, StringComparer.OrdinalIgnoreCase).Any() || targets.Contains(u.Path)))
+            .Select(u => u.Name).ToList();
+        if (layout.PatchersFolder != null)
+            others.AddRange(PatchersReplaced(layout.PatchersFolder).Select(f => $"Patcher file {Path.GetRelativePath(_game.Patchers, f)}"));
+        if (others.Count > 0 && confirmOthers?.Invoke(others) != true)
+            throw new InstallException($"The download would also replace {string.Join(", ", others)}, so nothing was changed.");
+    }
+
+    /// <summary>Existing files in BepInEx\patchers that the zip's patchers folder would overwrite.</summary>
+    private IEnumerable<string> PatchersReplaced(string patchersFolder) =>
+        Directory.EnumerateFiles(patchersFolder, "*", SearchOption.AllDirectories)
+            .Select(f => Path.Combine(_game.Patchers, Path.GetRelativePath(patchersFolder, f)))
+            .Where(File.Exists);
+
     private InstallResult Apply(Layout layout, ModLibrary library)
     {
         library.Refresh();
@@ -156,7 +212,22 @@ public sealed class ZipInstaller
         if (layout.ConfigFolder != null)
             FileOps.CopyDirectory(layout.ConfigFolder, _game.Config, overwrite: false);
         if (layout.PatchersFolder != null)
+        {
+            List<string> overwritten = PatchersReplaced(layout.PatchersFolder).ToList();
+            if (overwritten.Count > 0)
+            {
+                string backup = Path.Combine(_paths.PatcherBackups, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}");
+                foreach (string file in overwritten)
+                {
+                    string dest = Path.Combine(backup, Path.GetRelativePath(_game.Patchers, file));
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    File.Copy(file, dest);
+                }
+                foreach (string old in Directory.EnumerateDirectories(_paths.PatcherBackups).OrderDescending().Skip(PatcherBackupsKept))
+                    Directory.Delete(old, recursive: true);
+            }
             FileOps.CopyDirectory(layout.PatchersFolder, _game.Patchers);
+        }
 
         library.Refresh();
         return new InstallResult(installed, replaced);
