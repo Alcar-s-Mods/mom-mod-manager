@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "mods": [
+    {
+      "guid": "com.alcar.mom.emergencytaskpriority",
+      "name": "Emergency Task Priority",
+      "author": "Alcar",
+      "description": "Adds Emergency (!!) to Task Priority, so any task can be rushed without waking sleeping mages.",
+      "github": "https://github.com/Alcar-s-Mods/mom-emergency-task-priority",
+      "nexus": "https://www.nexusmods.com/mindovermagic/mods/11"
+    },
+    {
+      "guid": "com.alcar.mom.modmenu",
+      "name": "Mod Menu",
+      "author": "Alcar",
+      "description": "Change any mod's settings in game, from a new Mods tab in the game's Settings window.",
+      "github": "https://github.com/Alcar-s-Mods/mom-mod-menu",
+      "nexus": "https://www.nexusmods.com/mindovermagic/mods/8"
+    },
+    {
+      "guid": "com.alcar.mom.schedulefix",
+      "name": "Schedule Fix",
+      "author": "Alcar",
+      "description": "Mages stay near home during Sleep, Eating and Recreation instead of running off to do chores.",
+      "github": "https://github.com/Alcar-s-Mods/mom-schedule-fix",
+      "nexus": "https://www.nexusmods.com/mindovermagic/mods/9"
+    },
+    {
+      "guid": "com.alcar.mom.storagemanager",
+      "name": "Storage Manager",
+      "author": "Alcar",
+      "description": "Name your chests, spot full or overallocated ones, and manage all storage from one window.",
+      "github": "https://github.com/Alcar-s-Mods/mom-storage-manager",
+      "nexus": "https://www.nexusmods.com/mindovermagic/mods/10"
+    }
+  ]
+}
