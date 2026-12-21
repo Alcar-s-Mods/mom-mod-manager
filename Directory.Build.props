@@ -1,0 +1,27 @@
+<Project>
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <Product>Mind Over Magic Mod Manager</Product>
+    <Company>Alcar</Company>
+    <Authors>Alcar</Authors>
+    <Copyright>Copyright (c) 2026 Alcar</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <!-- Keep local folder paths out of the built files. -->
+    <PathMap>$(MSBuildProjectDirectory)=$(MSBuildProjectName)</PathMap>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <!-- Test builds (-p:TestBuild=true) add the Test lab. Releases never set it. -->
+  <PropertyGroup Condition="'$(TestBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);TEST_BUILD</DefineConstants>
+  </PropertyGroup>
+
+  <!-- AI disclosure in the assembly metadata (also stated in the README). -->
+  <ItemGroup>
+    <AssemblyMetadata Include="AI_Assisted_Creation" Value="Code written with AI assistance, reviewed and tested by the author" />
+    <AssemblyMetadata Include="AI_Model_Vendor" Value="Anthropic (Claude)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,42 @@
+name: Package
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    # windows-2022 has Inno Setup 6 preinstalled.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Package
+        shell: pwsh
+        run: ./tools/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mod-manager
+          path: |
+            dist/MindOverMagicModManager-*.zip
+            dist/MindOverMagicModManager-Setup-*.exe
+      - name: Draft release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
+          $next = ($lines | Select-Object -Skip $start | Select-String -Pattern '^## ' | Select-Object -First 1).LineNumber
+          $notes = if ($next) { $lines[$start..($start + $next - 2)] } else { $lines[$start..($lines.Count - 1)] }
+          $notes -join "`n" | Set-Content release-notes.md
+          $files = Get-ChildItem dist -Include 'MindOverMagicModManager-*.zip', 'MindOverMagicModManager-Setup-*.exe' -Recurse | ForEach-Object FullName
+          gh release create $tag @files --draft --title "Mind Over Magic Mod Manager $($tag.TrimStart('v'))" --notes-file release-notes.md

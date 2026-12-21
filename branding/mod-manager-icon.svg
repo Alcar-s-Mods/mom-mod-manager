@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <circle cx="256" cy="256" r="250" fill="#1f2340"/>
+  <circle cx="256" cy="256" r="225" fill="none" stroke="#e3a33b" stroke-width="6.25"/>
+  <!-- Glyph: a crate (the mod) with an amber arrow dropping into it (install / update). -->
+  <g fill="none" stroke="#f4ead5" stroke-width="13" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M150 250 L256 300 L362 250"/>
+    <path d="M150 250 L150 352 L256 402 L362 352 L362 250"/>
+    <path d="M256 300 L256 402"/>
+    <path d="M150 250 L196 222 M362 250 L316 222"/>
+  </g>
+  <g fill="#e3a33b" stroke="#1f2340" stroke-width="6" stroke-linejoin="round">
+    <path d="M232 108 L280 108 L280 196 L312 196 L256 262 L200 196 L232 196 Z"/>
+  </g>
+</svg>

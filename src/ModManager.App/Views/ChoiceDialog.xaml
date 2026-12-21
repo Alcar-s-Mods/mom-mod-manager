@@ -1,0 +1,11 @@
+<Window x:Class="ModManager.App.Views.ChoiceDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Style="{StaticResource AppWindow}" ShowInTaskbar="False">
+  <StackPanel Margin="16">
+    <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" TextWrapping="Wrap" />
+    <TextBlock x:Name="Body" Margin="0,8,0,16" TextWrapping="Wrap" />
+    <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" />
+  </StackPanel>
+</Window>

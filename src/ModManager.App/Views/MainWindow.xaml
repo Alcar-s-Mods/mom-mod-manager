@@ -1,0 +1,863 @@
+<Window x:Class="ModManager.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:ModManager.App.Views"
+        Title="Mind Over Magic Mod Manager by Alcar" Width="1100" Height="760" MinWidth="1000" MinHeight="540"
+        Style="{StaticResource AppWindow}" Icon="/Assets/mod-manager.ico" Loaded="OnLoaded">
+  <Window.InputBindings>
+    <!-- Developer mode toggle. -->
+    <KeyBinding Modifiers="Ctrl+Shift" Key="D" Command="{Binding ToggleDevModeCommand}" />
+    <KeyBinding Key="F1" Command="{Binding HelpForTabCommand}" />
+  </Window.InputBindings>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Header: who we are and which game folder. Game-wide actions on the right. -->
+    <Border Padding="16,12">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="Background" Value="{StaticResource Ink}" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding DevMode}" Value="True">
+              <Setter Property="Background" Value="{StaticResource DevInk}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <DockPanel>
+        <Image Source="/Assets/mod-manager-icon-256.png" Width="40" Height="40" DockPanel.Dock="Left" Margin="0,0,12,0"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <CheckBox Content="Load mods" Style="{StaticResource CheckOnInk}" VerticalAlignment="Center" Margin="0,0,8,0"
+                    IsChecked="{Binding LoaderEnabled, Mode=TwoWay}"
+                    Visibility="{Binding HasLoaderSwitch, Converter={StaticResource BoolToVis}}"
+                    ToolTip="Untick to start the game without any mods. Nothing is uninstalled." />
+          <Button Style="{StaticResource HeaderButton}" Content="Change folder" Command="{Binding ChooseFolderCommand}" />
+          <Button Style="{StaticResource HeaderButton}" Content="Game folder" Command="{Binding OpenGameFolderCommand}" />
+          <Button Style="{StaticResource HeaderPrimaryButton}" Content="Launch game" Command="{Binding LaunchGameCommand}" />
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <Path Data="{StaticResource TitleGeometry}" Fill="{StaticResource Parchment}" Stretch="Uniform" Height="14"
+                  VerticalAlignment="Bottom" AutomationProperties.Name="Mind Over Magic Mod Manager" />
+          </StackPanel>
+          <TextBox Style="{StaticResource SelectableText}" Foreground="{StaticResource ParchmentDark}" FontSize="{StaticResource SizeSmall}" TextWrapping="NoWrap" MaxWidth="Infinity" Margin="0,4,0,0"
+                   Text="{Binding HeaderInfo, Mode=OneWay}" ToolTip="{Binding GameText}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Set-up notices, only while something is missing. -->
+    <StackPanel Grid.Row="1">
+      <!-- Developer mode banner. -->
+      <Border Background="{StaticResource DevWash}" BorderBrush="{StaticResource DevInk}" BorderThickness="0,0,0,2" Padding="16,6"
+              Visibility="{Binding DevMode, Converter={StaticResource BoolToVis}}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Log" Width="{StaticResource ButtonS}" Margin="0"
+                  Command="{Binding OpenLogCommand}" ToolTip="BepInEx's log from the last game start" />
+          <TextBox Style="{StaticResource SelectableText}" Text="DEVELOPER MODE" FontWeight="Bold" Foreground="{StaticResource DevInk}"
+                   VerticalAlignment="Center" Margin="0,0,16,0" />
+          <TextBox Style="{StaticResource SelectableMuted}" VerticalAlignment="Center" Margin="0,0,16,0"
+                   Text="Shows dev builds, ScriptEngine, the log and modder help. Press Ctrl+Shift+D to turn it off." />
+        </DockPanel>
+      </Border>
+      <Border Style="{StaticResource Notice}" Visibility="{Binding HasSelfUpdate, Converter={StaticResource BoolToVis}}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Style="{StaticResource QuietButton}" Content="What's new" Margin="0,0,8,0" Command="{Binding OpenSelfReleaseCommand}" />
+            <Button Style="{StaticResource UpdateButton}" Margin="0" Content="Update and restart" Command="{Binding UpdateSelfCommand}" />
+          </StackPanel>
+          <TextBox Style="{StaticResource SelectableText}" VerticalAlignment="Center" Margin="0,0,16,0" Text="{Binding SelfUpdateText, Mode=OneWay}" />
+        </DockPanel>
+      </Border>
+      <!-- Save backups getting large. -->
+      <Border Style="{StaticResource Notice}" Visibility="{Binding BackupsLarge, Converter={StaticResource BoolToVis}}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Review backups" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding ReviewBackupsCommand}" />
+          <TextBox Style="{StaticResource SelectableText}" VerticalAlignment="Center" Margin="0,0,16,0" Text="{Binding BackupsLargeText, Mode=OneWay}" />
+        </DockPanel>
+      </Border>
+      <!-- Game updated since the last run. -->
+      <Border Style="{StaticResource Notice}" Visibility="{Binding GameUpdated, Converter={StaticResource BoolToVis}}">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Style="{StaticResource QuietButton}" Content="Check for updates" Width="{StaticResource ButtonL}" Margin="0,0,8,0" Command="{Binding CheckUpdatesCommand}" />
+            <Button Style="{StaticResource QuietButton}" Content="Dismiss" Margin="0" Command="{Binding DismissGameUpdatedCommand}" />
+          </StackPanel>
+          <TextBox Style="{StaticResource SelectableText}" VerticalAlignment="Center" Margin="0,0,16,0"
+                   Text="Mind Over Magic was updated since you last opened the manager. Some mods may need an update to work with it. If the game misbehaves, check for mod updates, or untick Load mods to play without mods." />
+        </DockPanel>
+      </Border>
+
+      <!-- Getting started guide. -->
+      <Border Style="{StaticResource Notice}" Visibility="{Binding ShowGuide, Converter={StaticResource BoolToVis}}">
+        <StackPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Hide guide" Width="{StaticResource ButtonS}" Margin="0"
+                    Command="{Binding HideGuideCommand}" ToolTip="Available once BepInEx is installed" ToolTipService.ShowOnDisabled="True" />
+            <TextBox Style="{StaticResource SelectableText}" Text="Getting started with mods" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" VerticalAlignment="Center" />
+          </DockPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Choose folder" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding ChooseFolderCommand}" IsEnabled="{Binding NoGame}" />
+            <TextBox Style="{StaticResource SelectableText}" VerticalAlignment="Center" Margin="0,0,16,0" Text="{Binding GuideStep1, Mode=OneWay}" />
+          </DockPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Install BepInEx" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding InstallBepInExCommand}" IsEnabled="{Binding GuideStep2Current}" />
+            <TextBox Style="{StaticResource SelectableText}" VerticalAlignment="Center" Margin="0,0,16,0" Text="{Binding GuideStep2, Mode=OneWay}" />
+          </DockPanel>
+          <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="Launch game" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding LaunchGameCommand}" IsEnabled="{Binding GuideStep3Current}" />
+            <TextBox Style="{StaticResource SelectableText}" VerticalAlignment="Center" Margin="0,0,16,0" Text="{Binding GuideStep3, Mode=OneWay}" />
+          </DockPanel>
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Get Mods" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding GoToGetModsCommand}" IsEnabled="{Binding GuideStep4Current}" />
+            <TextBox Style="{StaticResource SelectableText}" VerticalAlignment="Center" Margin="0,0,16,0" Text="{Binding GuideStep4, Mode=OneWay}" />
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <TabControl x:Name="Tabs" Grid.Row="2" Margin="16,8,16,0" Padding="24,16,0,0" SelectedIndex="{Binding SelectedTab}">
+      <TabItem Header="Installed">
+        <ScrollViewer Style="{StaticResource TabScroller}">
+        <v:TwoPanes MinPaneHeight="320">
+
+          <!-- Mod list. -->
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVis}}">
+              <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Refresh" Width="{StaticResource ButtonS}" Margin="8,0,0,8" VerticalAlignment="Top"
+                      Command="{Binding RefreshCommand}" ToolTip="Read the mod folders again, e.g. after changing files by hand" />
+              <WrapPanel>
+                <Button Style="{StaticResource QuietButton}" Content="Check for updates" Width="{StaticResource ButtonL}" Command="{Binding CheckUpdatesCommand}" />
+                <Button Style="{StaticResource UpdateButton}" Content="Update all" Width="{StaticResource ButtonS}" Command="{Binding UpdateAllCommand}" />
+                <Button Style="{StaticResource QuietButton}" Content="Roll back updates" Width="{StaticResource ButtonL}" Command="{Binding RollBackRecentCommand}"
+                        ToolTip="Return every mod updated since you opened the manager to the version it had before" ToolTipService.ShowOnDisabled="True" />
+                <TextBox Style="{StaticResource SelectableText}" Text="{Binding UpdateSummary, Mode=OneWay}" Foreground="{StaticResource Warn}" FontWeight="Bold"
+                         TextWrapping="NoWrap" VerticalAlignment="Center" Margin="0,0,0,8" />
+              </WrapPanel>
+            </DockPanel>
+
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVis}}">
+              <TextBox DockPanel.Dock="Left" Text="Profile" Style="{StaticResource SelectableMuted}" FontSize="{StaticResource SizeSmall}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+              <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="More ▾" Width="{StaticResource ButtonS}" Margin="0" Click="OnRightMenu"
+                      ToolTip="Save, import, export or delete profiles">
+                <Button.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Save current mods as..." Command="{Binding SaveProfileCommand}" />
+                    <MenuItem Header="Import..." Command="{Binding ImportProfileCommand}" />
+                    <MenuItem Header="Export..." Command="{Binding ExportProfileCommand}" />
+                    <Separator />
+                    <MenuItem Header="Delete" Command="{Binding DeleteProfileCommand}" />
+                  </ContextMenu>
+                </Button.ContextMenu>
+              </Button>
+              <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Apply" Width="{StaticResource ButtonS}" Margin="8,0,8,0"
+                      Command="{Binding ApplyProfileCommand}" ToolTip="Turn mods on and off to match this profile" />
+              <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" DisplayMemberPath="Name"
+                        VerticalAlignment="Center" ToolTip="Saved sets of mods" />
+            </DockPanel>
+
+            <Grid DockPanel.Dock="Top" Visibility="{Binding IsEmpty, Converter={StaticResource InverseBoolToVis}}">
+              <TextBox x:Name="SearchBox" Style="{StaticResource Search}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                       AutomationProperties.Name="Search mods" />
+              <!-- Placeholder shown while the search box is empty. -->
+              <TextBlock Text="Search mods by name or ID" Foreground="{StaticResource Muted}" IsHitTestVisible="False"
+                         Margin="11,0,0,8" VerticalAlignment="Center">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
+
+            <Grid>
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360"
+                          Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                <Path Data="M4,10 L16,4 L28,10 L28,24 L16,30 L4,24 Z M4,10 L16,16 L28,10 M16,16 L16,30" Stroke="{StaticResource Tertiary}"
+                      StrokeThickness="2" StrokeLineJoin="Round" Width="48" Height="48" Stretch="Uniform" HorizontalAlignment="Center" />
+                <TextBox Style="{StaticResource SelectableText}" Text="No mods yet" FontSize="{StaticResource SizeTitle}" FontWeight="SemiBold"
+                         HorizontalAlignment="Center" Margin="0,16,0,0" />
+                <TextBox Style="{StaticResource SelectableMuted}" TextAlignment="Center" HorizontalAlignment="Center" Margin="0,8,0,0"
+                         Text="Mods you install show up here, where you can turn them on and off, update them and change their settings." />
+                <Button Content="Browse mods" Width="{StaticResource ButtonM}" Margin="0,24,0,0" HorizontalAlignment="Center"
+                        Command="{Binding GoToGetModsCommand}" />
+              </StackPanel>
+              <ListBox ItemsSource="{Binding Mods}" SelectedItem="{Binding Selected}" Background="Transparent" BorderThickness="0"
+                       ItemContainerStyle="{StaticResource ModRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       PreviewMouseLeftButtonDown="OnRowMouseDown">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <CheckBox DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
+                                IsChecked="{Binding IsEnabled, Mode=TwoWay}" IsEnabled="{Binding CanToggle}"
+                                ToolTip="Ticked mods load when the game starts" />
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Style="{StaticResource Tag}" Background="{StaticResource DangerWash}"
+                                Visibility="{Binding HasProblems, Converter={StaticResource BoolToVis}}">
+                          <TextBlock Text="Check" FontSize="{StaticResource SizeSmall}" FontWeight="Bold" Foreground="{StaticResource DangerDark}" />
+                        </Border>
+                        <Border Style="{StaticResource Tag}" Background="{StaticResource ParchmentDark}"
+                                Visibility="{Binding IsDev, Converter={StaticResource BoolToVis}}">
+                          <TextBlock Text="Dev" FontSize="{StaticResource SizeSmall}" Foreground="{StaticResource NeutralDark}" />
+                        </Border>
+                        <Border Style="{StaticResource Tag}" Background="{StaticResource GoodWash}" ToolTip="Updated since you opened the manager"
+                                Visibility="{Binding UpdatedThisSession, Converter={StaticResource BoolToVis}}">
+                          <TextBlock Text="Updated" FontSize="{StaticResource SizeSmall}" FontWeight="Bold" Foreground="{StaticResource GoodDark}" />
+                        </Border>
+                        <Border Style="{StaticResource Tag}" Background="{StaticResource ParchmentDark}" ToolTip="A copy is kept. Select it and click Restore to put it back."
+                                Visibility="{Binding IsUninstalled, Converter={StaticResource BoolToVis}}">
+                          <TextBlock Text="Uninstalled" FontSize="{StaticResource SizeSmall}" Foreground="{StaticResource NeutralDark}" />
+                        </Border>
+                        <Button Style="{StaticResource UpdateButton}" Content="{Binding UpdateLabel}" Width="{StaticResource ButtonS}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                Command="{Binding DataContext.UpdateItemCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                                ToolTip="{Binding UpdateButtonTip}" ToolTipService.ShowOnDisabled="True" />
+                      </StackPanel>
+                      <StackPanel>
+                        <StackPanel.Style>
+                          <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsUninstalled}" Value="True">
+                                <Setter Property="Opacity" Value="0.6" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </StackPanel.Style>
+                        <TextBox Style="{StaticResource SelectableText}" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"
+                                 FontSize="{StaticResource SizeName}" TextWrapping="Wrap" />
+                        <WrapPanel>
+                          <TextBox Style="{StaticResource SelectableMuted}" Text="{Binding Version, Mode=OneWay}" Margin="0,0,12,0" FontSize="{StaticResource SizeSmall}" TextWrapping="NoWrap" />
+                          <TextBox Style="{StaticResource SelectableText}" Text="{Binding UpdateText, Mode=OneWay}" Foreground="{StaticResource Warn}"
+                                   FontSize="{StaticResource SizeSmall}" TextWrapping="NoWrap" Margin="0" />
+                        </WrapPanel>
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </DockPanel>
+
+          <!-- Details of the selected mod, as tall as its content; only release notes scroll. -->
+          <Border Background="{StaticResource Card}" CornerRadius="4" Padding="16" VerticalAlignment="Top"
+                  Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+            <Grid DataContext="{Binding Selected}">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <DockPanel Grid.Row="3" Margin="0,16,0,0">
+                <Button Style="{StaticResource UpdateButton}" Content="{Binding UpdateLabel}" Width="{StaticResource ButtonS}" Margin="0,0,8,0"
+                        ToolTip="{Binding UpdateButtonTip}" ToolTipService.ShowOnDisabled="True"
+                        Command="{Binding DataContext.UpdateSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                <Button Style="{StaticResource QuietButton}" Content="Settings" Width="{StaticResource ButtonS}" Margin="0"
+                        ToolTip="Change this mod's settings"
+                        Command="{Binding DataContext.OpenConfigCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                <Button Style="{StaticResource QuietButton}" Content="More ▾" Width="{StaticResource ButtonS}" Margin="8,0,0,0"
+                        HorizontalAlignment="Left" Click="OnRightMenu" ToolTip="Reinstall, roll back, open the folder or a page, uninstall">
+                  <Button.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Reinstall" Command="{Binding ReinstallCommand}"
+                                ToolTip="Download the newest version again and replace the installed files; can also reset the settings" ToolTipService.ShowOnDisabled="True" />
+                      <MenuItem Header="{Binding Selected.RollBackLabel}" Command="{Binding RollBackCommand}"
+                                ToolTip="{Binding Selected.RollBackText}" ToolTipService.ShowOnDisabled="True" />
+                      <Separator />
+                      <MenuItem Header="Open folder" Command="{Binding OpenModFolderCommand}" />
+                      <MenuItem Header="Mod page" Command="{Binding OpenPageCommand}" />
+                      <MenuItem Header="Release notes" Command="{Binding OpenReleaseNotesCommand}"
+                                ToolTip="Every version's notes on the mod's GitHub releases page" ToolTipService.ShowOnDisabled="True" />
+                      <MenuItem Header="Nexus Mods" Command="{Binding OpenNexusCommand}" />
+                      <Separator />
+                      <MenuItem Header="{Binding Selected.UninstallLabel}" Command="{Binding UninstallCommand}" Foreground="{StaticResource Danger}" />
+                    </ContextMenu>
+                  </Button.ContextMenu>
+                </Button>
+              </DockPanel>
+
+              <StackPanel Grid.Row="0">
+                <TextBox Text="{Binding Name, Mode=OneWay}" Style="{StaticResource SelectableText}" FontWeight="SemiBold" FontSize="{StaticResource SizeTitle}" />
+                <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0" Text="{Binding VersionLine, Mode=OneWay}" />
+              </StackPanel>
+              <Grid Grid.Row="1">
+                <Border Background="{StaticResource AmberWash}" CornerRadius="4" Padding="12,8" Margin="0,16,0,0"
+                        Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVis}}">
+                  <DockPanel>
+                    <TextBox DockPanel.Dock="Top" Style="{StaticResource SelectableText}" FontWeight="Bold" Foreground="{StaticResource Warn}" Text="{Binding UpdateText, Mode=OneWay}" />
+                    <TextBox DockPanel.Dock="Top" Style="{StaticResource SelectableText}" FontWeight="SemiBold" Margin="0,8,0,0" Text="What's new"
+                             Visibility="{Binding HasUpdateNotes, Converter={StaticResource BoolToVis}}" />
+                    <TextBox DockPanel.Dock="Top" Style="{StaticResource SelectableMuted}" Margin="0,8,0,0" FontSize="{StaticResource SizeSmall}"
+                             Text="The author didn't write release notes for this version. Mod page shows the release."
+                             Visibility="{Binding HasUpdateNotes, Converter={StaticResource InverseBoolToVis}}" />
+                    <ScrollViewer MaxHeight="{StaticResource NotesMaxHeight}" VerticalScrollBarVisibility="Auto" Margin="0,2,0,0"
+                                  Visibility="{Binding HasUpdateNotes, Converter={StaticResource BoolToVis}}">
+                      <TextBox Style="{StaticResource SelectableText}" Text="{Binding UpdateNotes, Mode=OneWay}" />
+                    </ScrollViewer>
+                  </DockPanel>
+                </Border>
+                <Border Background="{StaticResource GoodWash}" CornerRadius="4" Padding="12,8" Margin="0,16,0,0"
+                        Visibility="{Binding HasRecentNotes, Converter={StaticResource BoolToVis}}">
+                  <DockPanel>
+                    <TextBox DockPanel.Dock="Top" Style="{StaticResource SelectableText}" FontWeight="SemiBold" Foreground="{StaticResource GoodDark}" Text="{Binding RecentNotesTitle, Mode=OneWay}" />
+                    <ScrollViewer MaxHeight="{StaticResource NotesMaxHeight}" VerticalScrollBarVisibility="Auto" Margin="0,4,0,0">
+                      <TextBox Style="{StaticResource SelectableText}" Text="{Binding RecentNotes, Mode=OneWay}" />
+                    </ScrollViewer>
+                  </DockPanel>
+                </Border>
+              </Grid>
+              <StackPanel Grid.Row="2">
+                <StackPanel Visibility="{Binding HasProblems, Converter={StaticResource BoolToVis}}">
+                  <TextBox Style="{StaticResource SelectableSection}" Text="NEEDS ATTENTION" Foreground="{StaticResource Danger}" />
+                  <ItemsControl ItemsSource="{Binding Problems}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <TextBox Style="{StaticResource SelectableText}" Text="{Binding StringFormat='• {0}', Mode=OneWay}" Margin="0,0,0,4" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Content="{Binding MissingInstallLabel}" MinWidth="{StaticResource ButtonL}" Margin="0,8,0,0" HorizontalAlignment="Left"
+                          Visibility="{Binding HasMissingInstall, Converter={StaticResource BoolToVis}}"
+                          Command="{Binding DataContext.InstallCatalogCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                          CommandParameter="{Binding MissingInstall}" ToolTip="This mod needs it to load. It's on the one-click list." />
+                </StackPanel>
+
+                <TextBox Style="{StaticResource SelectableSection}" Text="DETAILS" />
+                <DockPanel>
+                  <TextBox Style="{StaticResource SelectableMuted}" Text="ID" Width="44" />
+                  <TextBox Style="{StaticResource SelectableText}" Text="{Binding Guid, Mode=OneWay}" />
+                </DockPanel>
+                <DockPanel Margin="0,4,0,0">
+                  <TextBox Style="{StaticResource SelectableMuted}" Text="Files" Width="44" />
+                  <TextBox Style="{StaticResource SelectableText}" Text="{Binding Location, Mode=OneWay}" />
+                </DockPanel>
+                <StackPanel Visibility="{Binding HasMorePlugins, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                  <TextBox Style="{StaticResource SelectableMuted}" Text="Also contains" />
+                  <ItemsControl ItemsSource="{Binding PluginLines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <TextBox Style="{StaticResource SelectableText}" Text="{Binding Mode=OneWay}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </v:TwoPanes>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Get Mods">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <v:CardStack HorizontalAlignment="Center">
+            <Border Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <v:SideActions>
+                <StackPanel>
+                  <TextBox Style="{StaticResource SelectableText}" Text="Find more mods" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" />
+                  <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0"
+                           Text="Many Mind Over Magic mods are shared on Nexus Mods. Download a mod's zip there or from wherever its author shares it, then drop it in the box below." />
+                </StackPanel>
+                <Button Content="Browse on Nexus Mods" Margin="0"
+                        Command="{Binding OpenNexusGameCommand}" />
+              </v:SideActions>
+            </Border>
+
+            <!-- Drop box for mod zips. -->
+            <Border x:Name="DropZone" Style="{StaticResource DropZone}" AllowDrop="True"
+                    DragEnter="OnZoneDragEnter" DragOver="OnZoneDragOver" DragLeave="OnZoneDragLeave" Drop="OnZoneDrop">
+              <StackPanel HorizontalAlignment="Center">
+                <TextBox Style="{StaticResource SelectableText}" Text="Drop a mod zip here to install it" FontWeight="SemiBold"
+                         FontSize="{StaticResource SizeName}" HorizontalAlignment="Center" TextWrapping="NoWrap" />
+                <TextBox Style="{StaticResource SelectableMuted}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,4,0,12"
+                         Text="Several zips at once work too. Mods you already have are updated in place, with a backup." />
+                <Button Style="{StaticResource QuietButton}" Content="Choose zip..." HorizontalAlignment="Center" Margin="0"
+                        Command="{Binding InstallZipCommand}" />
+              </StackPanel>
+            </Border>
+
+            <TextBox Style="{StaticResource SelectableSection}" Text="ONE-CLICK INSTALL" />
+            <TextBox Style="{StaticResource SelectableMuted}" Margin="0,0,0,8"
+                     Text="These mods publish their releases on GitHub, so the manager can install and update them for you." />
+            <ItemsControl ItemsSource="{Binding Catalog}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+                    <v:SideActions>
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                          <TextBox Style="{StaticResource SelectableText}" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"
+                                   FontSize="{StaticResource SizeName}" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                          <TextBox Style="{StaticResource SelectableMuted}" Text="{Binding AuthorText, Mode=OneWay}" FontSize="{StaticResource SizeSmall}"
+                                   TextWrapping="NoWrap" VerticalAlignment="Center" Margin="8,0,0,0" />
+                          <TextBox Style="{StaticResource SelectableMuted}" Text="{Binding InstalledText, Mode=OneWay}" FontSize="{StaticResource SizeSmall}"
+                                   TextWrapping="NoWrap" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </StackPanel>
+                        <TextBox Style="{StaticResource SelectableMuted}" Text="{Binding Description, Mode=OneWay}" Margin="0,4,0,0" />
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource QuietButton}" Content="GitHub" Width="{StaticResource ButtonS}" Margin="0,0,8,0"
+                                Command="{Binding DataContext.OpenCatalogPageCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                        <Button Style="{StaticResource QuietButton}" Content="Nexus Mods" Width="{StaticResource ButtonM}" Margin="0,0,8,0" IsEnabled="{Binding HasNexus}"
+                                Command="{Binding DataContext.OpenCatalogNexusCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                        <Button Content="Install" Width="{StaticResource ButtonS}" Margin="0" IsEnabled="{Binding CanInstall}"
+                                ToolTip="{Binding InstallTip}" ToolTipService.ShowOnDisabled="True"
+                                Command="{Binding DataContext.InstallCatalogCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                      </StackPanel>
+                    </v:SideActions>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </v:CardStack>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Saves">
+        <ScrollViewer Style="{StaticResource TabScroller}">
+        <v:TwoPanes MinPaneHeight="380">
+          <DockPanel v:TwoPanes.Span="True" Margin="0,0,0,8">
+            <Button DockPanel.Dock="Left" Content="Back up all saves" Width="{StaticResource ButtonL}" Margin="0,0,8,0" Command="{Binding BackUpAllCommand}" />
+            <Button DockPanel.Dock="Left" Style="{StaticResource QuietButton}" Content="Open saves folder" Width="{StaticResource ButtonL}" Margin="0,0,8,0" Command="{Binding OpenSavesCommand}" />
+            <Button DockPanel.Dock="Left" Style="{StaticResource QuietButton}" Content="Open backups folder" Width="{StaticResource ButtonL}" Margin="0,0,8,0" Command="{Binding OpenSaveBackupsCommand}" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Refresh" Width="{StaticResource ButtonS}" Margin="0" Command="{Binding RefreshSavesCommand}"
+                    ToolTip="Read the saves folder again" />
+            <Grid />
+          </DockPanel>
+          <CheckBox v:TwoPanes.Span="True" HorizontalAlignment="Left" Margin="0,0,0,8" Content="Back up saves before installing or updating mods"
+                    IsChecked="{Binding BackupSavesBeforeChanges}"
+                    ToolTip="At most once an hour, and only when a save has changed. How many are kept is set in Settings; ones you make are kept until you delete them." />
+          <TextBox v:TwoPanes.Span="True" Style="{StaticResource SelectableMuted}" Margin="0,0,0,8" Text="{Binding SavesSummary, Mode=OneWay}" />
+
+            <!-- Schools, and the saves of the selected one. -->
+            <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*" />
+              <RowDefinition Height="16" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <DockPanel>
+              <TextBox DockPanel.Dock="Top" Style="{StaticResource SelectableSection}" Text="SCHOOLS" />
+              <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button DockPanel.Dock="Left" Content="Back up this school" Width="{StaticResource ButtonL}" Margin="0,0,8,0" Command="{Binding BackUpSchoolCommand}" />
+                <Button DockPanel.Dock="Left" Style="{StaticResource DangerLink}" Content="Delete school" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding DeleteSchoolCommand}"
+                        ToolTip="Send the school and all its saves to the Recycle Bin" ToolTipService.ShowOnDisabled="True" />
+                <Grid />
+              </DockPanel>
+              <ListBox ItemsSource="{Binding Schools}" SelectedItem="{Binding SelectedSchool}" Background="Transparent" BorderThickness="0"
+                       ItemContainerStyle="{StaticResource ModRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       PreviewMouseLeftButtonDown="OnRowMouseDown">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <TextBox DockPanel.Dock="Right" Style="{StaticResource SelectableMuted}" Text="{Binding SizeText, Mode=OneWay}" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
+                      <StackPanel>
+                        <TextBox Style="{StaticResource SelectableText}" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"
+                                 FontSize="{StaticResource SizeName}" TextWrapping="Wrap" />
+                        <TextBox Style="{StaticResource SelectableMuted}" Text="{Binding Detail, Mode=OneWay}" FontSize="{StaticResource SizeSmall}" TextWrapping="Wrap" ToolTip="{Binding Exact}" />
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+            <DockPanel Grid.Row="2">
+              <TextBox DockPanel.Dock="Top" Style="{StaticResource SelectableSection}" Text="SAVES IN THIS SCHOOL" />
+              <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button DockPanel.Dock="Left" Style="{StaticResource DangerLink}" Content="Delete save" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding DeleteSaveCommand}"
+                        ToolTip="Send this save to the Recycle Bin" ToolTipService.ShowOnDisabled="True" />
+                <Grid />
+              </DockPanel>
+              <Grid>
+                <TextBox Style="{StaticResource SelectableMuted}" Margin="4,12" VerticalAlignment="Top"
+                         Text="Select a school to see its saves." />
+                <ListBox ItemsSource="{Binding SchoolSaves}" SelectedItem="{Binding SelectedSave}" Background="{StaticResource Parchment}" BorderThickness="0"
+                         ItemContainerStyle="{StaticResource ModRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         PreviewMouseLeftButtonDown="OnRowMouseDown"
+                         Visibility="{Binding HasSelectedSchool, Converter={StaticResource BoolToVis}}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Style="{StaticResource SelectableMuted}" Text="{Binding SizeText, Mode=OneWay}" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <StackPanel>
+                          <TextBox Style="{StaticResource SelectableText}" Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"
+                                   FontSize="{StaticResource SizeName}" TextWrapping="Wrap" />
+                          <TextBox Style="{StaticResource SelectableMuted}" Text="{Binding Detail, Mode=OneWay}" FontSize="{StaticResource SizeSmall}" TextWrapping="Wrap" ToolTip="{Binding Exact}" />
+                        </StackPanel>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+            </DockPanel>
+            </Grid>
+
+            <!-- Backups. -->
+            <DockPanel>
+              <TextBox DockPanel.Dock="Top" Style="{StaticResource SelectableSection}" Text="BACKUPS" />
+              <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button DockPanel.Dock="Left" Content="Restore" Width="{StaticResource ButtonS}" Margin="0,0,8,0" Command="{Binding RestoreBackupCommand}" />
+                <Button DockPanel.Dock="Left" Style="{StaticResource DangerLink}" Content="Delete" Width="{StaticResource ButtonS}" Margin="0" Command="{Binding DeleteBackupCommand}" />
+                <Grid />
+              </DockPanel>
+              <Grid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="300"
+                            Visibility="{Binding NoSaveBackups, Converter={StaticResource BoolToVis}}">
+                  <TextBox Style="{StaticResource SelectableText}" Text="No backups yet" FontSize="{StaticResource SizeName}" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" />
+                  <TextBox Style="{StaticResource SelectableMuted}" TextAlignment="Center" HorizontalAlignment="Center" Margin="0,8,0,0"
+                           Text="A backup is a copy of your saves you can go back to if something goes wrong." />
+                  <Button Content="Back up all saves" Width="{StaticResource ButtonL}" Margin="0,16,0,0" HorizontalAlignment="Center"
+                          Command="{Binding BackUpAllCommand}" />
+                </StackPanel>
+                <ListBox ItemsSource="{Binding SaveBackupList}" SelectedItem="{Binding SelectedBackup}" Background="Transparent" BorderThickness="0"
+                         ItemContainerStyle="{StaticResource ModRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         PreviewMouseLeftButtonDown="OnRowMouseDown">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel>
+                        <TextBox DockPanel.Dock="Right" Style="{StaticResource SelectableMuted}" Text="{Binding SizeText, Mode=OneWay}" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <StackPanel>
+                          <TextBox Style="{StaticResource SelectableText}" Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold"
+                                   FontSize="{StaticResource SizeName}" TextWrapping="Wrap" />
+                          <TextBox Style="{StaticResource SelectableMuted}" Text="{Binding Detail, Mode=OneWay}" FontSize="{StaticResource SizeSmall}" TextWrapping="Wrap" ToolTip="{Binding Exact}" />
+                        </StackPanel>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Grid>
+            </DockPanel>
+        </v:TwoPanes>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="BepInEx">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <v:CardStack HorizontalAlignment="Center">
+            <!-- The required loader. -->
+            <Border Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <v:SideActions>
+                <StackPanel>
+                  <TextBox Style="{StaticResource SelectableText}" Text="BepInEx 5 (required)" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" />
+                  <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0"
+                           Text="The mod loader every Mind Over Magic mod needs. It comes from its official GitHub page, not Nexus Mods. Updating keeps your mods and settings." />
+                  <TextBox Style="{StaticResource SelectableText}" Margin="0,4,0,0" Text="{Binding BepInExCardText, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <Button Style="{StaticResource QuietButton}" Content="BepInEx page" Width="{StaticResource ButtonM}" Margin="0,0,8,0" Command="{Binding OpenBepInExPageCommand}" />
+                  <Button Style="{StaticResource QuietButton}" Content="Open folder" Width="{StaticResource ButtonM}" Margin="0,0,8,0" Command="{Binding OpenBepInExFolderCommand}" />
+                  <Button Style="{StaticResource UpdateButton}" Content="{Binding BepInExButtonText}" Width="{StaticResource ButtonS}" Margin="0" Command="{Binding UpdateBepInExCommand}" />
+                </StackPanel>
+              </v:SideActions>
+            </Border>
+
+            <!-- Developer mode only. -->
+            <StackPanel Visibility="{Binding DevMode, Converter={StaticResource BoolToVis}}">
+            <TextBox Style="{StaticResource SelectableSection}" Text="FOR MODDERS" />
+            <Border Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <v:SideActions>
+                <StackPanel>
+                  <TextBox Style="{StaticResource SelectableText}" Text="ScriptEngine" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" />
+                  <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0"
+                           Text="A BepInEx tool for mod development: it reloads mods from BepInEx\scripts while the game runs, without a restart. Players don't need it." />
+                  <TextBox Style="{StaticResource SelectableText}" Margin="0,4,0,0" Text="{Binding ScriptEngineText, Mode=OneWay}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <Button Style="{StaticResource QuietButton}" Content="ScriptEngine page" Width="{StaticResource ButtonL}" Margin="0,0,8,0"
+                          Command="{Binding OpenScriptEnginePageCommand}" />
+                  <Button Content="Install" Width="{StaticResource ButtonS}" Margin="0" Command="{Binding InstallScriptEngineCommand}" />
+                </StackPanel>
+              </v:SideActions>
+            </Border>
+            </StackPanel>
+          </v:CardStack>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Settings">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <v:CardColumns HorizontalAlignment="Center">
+            <!-- Mod backups. -->
+            <Border Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBox Style="{StaticResource SelectableText}" Text="Mod backups" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" />
+                <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0"
+                         Text="When a mod is updated, replaced or uninstalled, the manager keeps the older version. Roll back and putting an uninstalled mod back use these copies. Deleting a copy removes it from your computer for good; for a mod marked Not installed, that's the last copy." />
+                <WrapPanel Margin="0,8,0,0">
+                  <CheckBox Content="Keep older versions of mods" VerticalAlignment="Center" Margin="0,4,24,4" IsChecked="{Binding KeepModBackups}" />
+                  <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
+                    <TextBlock Text="Versions per mod" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource Muted}" />
+                    <ComboBox Width="{StaticResource ButtonS}" ItemsSource="{Binding KeepChoices}" SelectedItem="{Binding BackupsPerMod}" IsEnabled="{Binding KeepModBackups}"
+                              AutomationProperties.Name="Versions kept per mod" />
+                  </StackPanel>
+                </WrapPanel>
+                <TextBox Style="{StaticResource SelectableText}" Margin="0,8,0,0" Foreground="{StaticResource Danger}"
+                         Text="Older versions aren't kept: Roll back isn't available, and uninstalling a mod can't be undone."
+                         Visibility="{Binding ModBackupRiskVisible, Converter={StaticResource BoolToVis}}" />
+                <DockPanel Margin="0,16,0,8">
+                  <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Open folder" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding OpenModBackupsCommand}" />
+                  <TextBox Style="{StaticResource SelectableMuted}" VerticalAlignment="Center" Text="{Binding ModBackupSummary, Mode=OneWay}" />
+                </DockPanel>
+                <ListBox ItemsSource="{Binding ModBackupList}" SelectedItem="{Binding SelectedModBackup}" Background="Transparent" BorderThickness="0"
+                         ItemContainerStyle="{StaticResource ModRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MaxHeight="260"
+                         PreviewMouseLeftButtonDown="OnRowMouseDown" Visibility="{Binding NoModBackups, Converter={StaticResource InverseBoolToVis}}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel>
+                        <Border DockPanel.Dock="Right" Style="{StaticResource Tag}" Background="{StaticResource ParchmentDark}" VerticalAlignment="Center"
+                                Visibility="{Binding Installed, Converter={StaticResource InverseBoolToVis}}">
+                          <TextBlock Text="Not installed" FontSize="{StaticResource SizeSmall}" Foreground="{StaticResource NeutralDark}" />
+                        </Border>
+                        <TextBox DockPanel.Dock="Right" Style="{StaticResource SelectableMuted}" Text="{Binding SizeText, Mode=OneWay}" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
+                        <StackPanel>
+                          <TextBox Style="{StaticResource SelectableText}" Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="NoWrap" />
+                          <TextBox Style="{StaticResource SelectableMuted}" Text="{Binding Detail, Mode=OneWay}" FontSize="{StaticResource SizeSmall}" TextWrapping="NoWrap" ToolTip="{Binding Exact}" />
+                        </StackPanel>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <Button Content="Restore" Width="{StaticResource ButtonS}" Margin="0,0,8,0" Command="{Binding RestoreModBackupCommand}"
+                          ToolTip="Put an uninstalled mod back. For an installed mod, use Roll back on the Installed tab." ToolTipService.ShowOnDisabled="True" />
+                  <Button Style="{StaticResource DangerLink}" Content="Delete" Width="{StaticResource ButtonS}" Margin="0,0,8,0" Command="{Binding DeleteModBackupCommand}" />
+                  <Button Style="{StaticResource DangerLink}" Content="Delete all" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding DeleteAllModBackupsCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- Save backups. -->
+            <Border v:CardColumns.Column="1" Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <StackPanel>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Go to Saves" Width="{StaticResource ButtonM}" Margin="0" Command="{Binding GoToSavesCommand}" />
+                  <TextBox Style="{StaticResource SelectableText}" Text="Save backups" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0"
+                         Text="Automatic backups of every school, made before mods are installed or updated (at most once an hour, and only when a save changed). Backups you make on the Saves tab are kept until you delete them." />
+                <WrapPanel Margin="0,8,0,0">
+                  <CheckBox Content="Back up saves before installing or updating mods" VerticalAlignment="Center" Margin="0,4,24,4" IsChecked="{Binding BackupSavesBeforeChanges}" />
+                  <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
+                    <TextBlock Text="Automatic backups kept" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource Muted}" />
+                    <ComboBox Width="{StaticResource ButtonS}" ItemsSource="{Binding SaveKeepChoices}" SelectedItem="{Binding AutomaticSaveBackups}" IsEnabled="{Binding BackupSavesBeforeChanges}"
+                              AutomationProperties.Name="Automatic save backups kept" />
+                  </StackPanel>
+                </WrapPanel>
+                <TextBox Style="{StaticResource SelectableText}" Margin="0,8,0,0" Foreground="{StaticResource Danger}"
+                         Text="Automatic save backups are off. If a mod damages a save, only backups you made yourself can bring it back."
+                         Visibility="{Binding BackupSavesBeforeChanges, Converter={StaticResource InverseBoolToVis}}" />
+              </StackPanel>
+            </Border>
+
+            <!-- Updates. -->
+            <Border v:CardColumns.Column="1" Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBox Style="{StaticResource SelectableText}" Text="Updates" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" />
+                <CheckBox Content="Check for updates when opened" Margin="0,8,0,0" IsChecked="{Binding CheckForUpdates}"
+                          ToolTip="Checks your mods, BepInEx and the Mod Manager itself each time it opens" />
+              </StackPanel>
+            </Border>
+          </v:CardColumns>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="Help">
+        <ScrollViewer Style="{StaticResource TabScroller}">
+        <v:TwoPanes MinPaneHeight="320">
+
+          <!-- Topics, with a search box. -->
+          <DockPanel>
+            <Grid DockPanel.Dock="Top">
+              <TextBox x:Name="HelpSearchBox" Style="{StaticResource Search}" Text="{Binding HelpSearch, UpdateSourceTrigger=PropertyChanged}"
+                       AutomationProperties.Name="Search help" />
+              <TextBlock Text="Search help" Foreground="{StaticResource Muted}" IsHitTestVisible="False" Margin="11,0,0,8" VerticalAlignment="Center">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Text, ElementName=HelpSearchBox}" Value="">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
+            <Grid>
+              <TextBox Style="{StaticResource SelectableMuted}" Margin="4,12" VerticalAlignment="Top" Text="No topic matches. Try another word."
+                       Visibility="{Binding NoHelpMatches, Converter={StaticResource BoolToVis}}" />
+              <ListBox ItemsSource="{Binding HelpTopics}" SelectedItem="{Binding SelectedHelp}" Background="Transparent" BorderThickness="0"
+                       ItemContainerStyle="{StaticResource ModRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       PreviewMouseLeftButtonDown="OnRowMouseDown">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </DockPanel>
+
+          <!-- The selected topic. -->
+          <Border Background="{StaticResource Card}" CornerRadius="4" Padding="20,16"
+                  Visibility="{Binding HasSelectedHelp, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+              <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding SelectedHelp.Actions}" Margin="0,16,0,-8"
+                            Visibility="{Binding SelectedHelp.HasActions, Converter={StaticResource BoolToVis}}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Button Style="{StaticResource QuietButton}" Content="{Binding Label}" Command="{Binding Command}" Margin="0,0,8,8" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <TextBox Style="{StaticResource SelectableText}" Text="{Binding SelectedHelp.Title, Mode=OneWay}" FontWeight="SemiBold" FontSize="{StaticResource SizeTitle}" />
+                <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0" Text="{Binding SelectedHelp.Summary, Mode=OneWay}" />
+              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding SelectedHelp.Steps}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel>
+                        <DockPanel.Style>
+                          <Style TargetType="DockPanel">
+                            <Setter Property="Margin" Value="0,0,0,12" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsQuestion}" Value="True">
+                                <Setter Property="Margin" Value="0,0,0,16" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding IsSection}" Value="True">
+                                <Setter Property="Margin" Value="0,8,0,8" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </DockPanel.Style>
+                        <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="12" Background="{StaticResource Ink}" Margin="0,0,12,0"
+                                VerticalAlignment="Top" Visibility="{Binding IsNumbered, Converter={StaticResource BoolToVis}}">
+                          <TextBlock Text="{Binding Number}" Foreground="{StaticResource Parchment}" FontWeight="SemiBold" FontSize="{StaticResource SizeSmall}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Fill="{StaticResource Tertiary}" Margin="0,8,12,0" VerticalAlignment="Top"
+                                 Visibility="{Binding IsQuestion, Converter={StaticResource BoolToVis}}" />
+                        <StackPanel>
+                          <TextBox Text="{Binding Heading, Mode=OneWay}" Visibility="{Binding HasHeading, Converter={StaticResource BoolToVis}}">
+                            <TextBox.Style>
+                              <Style TargetType="TextBox" BasedOn="{StaticResource SelectableText}">
+                                <Setter Property="FontWeight" Value="Bold" />
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsSection}" Value="True">
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Setter Property="FontSize" Value="{StaticResource SizeName}" />
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBox.Style>
+                          </TextBox>
+                          <TextBox Text="{Binding Text, Mode=OneWay}" Visibility="{Binding IsSection, Converter={StaticResource InverseBoolToVis}}">
+                            <TextBox.Style>
+                              <Style TargetType="TextBox" BasedOn="{StaticResource SelectableText}">
+                                <Setter Property="Margin" Value="0,2,0,0" />
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsQuestion}" Value="True">
+                                    <Setter Property="Margin" Value="0,4,0,0" />
+                                    <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBox.Style>
+                          </TextBox>
+                        </StackPanel>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </v:TwoPanes>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="About">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <v:CardColumns HorizontalAlignment="Center">
+            <Border Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <StackPanel>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Content="Alcar's Mods" Width="{StaticResource ButtonM}" Margin="16,0,0,0"
+                          Command="{Binding OpenLandingCommand}" ToolTip="Every mod by Alcar, on GitHub" />
+                  <Path Data="{StaticResource TitleGeometry}" Fill="{StaticResource Ink}" Stretch="Uniform" Height="15" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        AutomationProperties.Name="Mind Over Magic Mod Manager" />
+                </DockPanel>
+                <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0" Text="{Binding About.VersionLine, Mode=OneWay}" />
+                <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0" Text="{Binding SelfStatusText, Mode=OneWay}" />
+                <TextBox Style="{StaticResource SelectableMuted}" Margin="0,12,0,0"
+                         Text="A standalone mod manager for Mind Over Magic. It finds the game, lists every BepInEx mod, turns mods on and off, installs and updates them, keeps backups for roll back, and saves profiles. It never changes files while the game is running." />
+                <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                  <Button Style="{StaticResource QuietButton}" Content="GitHub page" Width="{StaticResource ButtonM}" Margin="0,0,8,0"
+                          Command="{Binding OpenAboutGitHubCommand}" ToolTip="{Binding About.LinkTip}" ToolTipService.ShowOnDisabled="True" />
+                  <Button Style="{StaticResource QuietButton}" Content="Nexus Mods page" Width="{StaticResource ButtonM}" Margin="0,0,8,0"
+                          Command="{Binding OpenAboutNexusCommand}" ToolTip="{Binding About.LinkTip}" ToolTipService.ShowOnDisabled="True" />
+                  <Button Style="{StaticResource QuietButton}" Content="Check for updates" Width="{StaticResource ButtonM}" Margin="0,0,8,0"
+                          Command="{Binding CheckSelfCommand}" ToolTip="{Binding About.LinkTip}" ToolTipService.ShowOnDisabled="True" />
+                  <Button Style="{StaticResource UpdateButton}" Content="Update" Width="{StaticResource ButtonS}" Margin="0" Command="{Binding UpdateSelfCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border v:CardColumns.Column="1" Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Add your mod" Width="{StaticResource ButtonM}" Margin="0" VerticalAlignment="Center"
+                        Command="{Binding OpenAboutSubmitCommand}" ToolTip="{Binding About.LinkTip}" ToolTipService.ShowOnDisabled="True" />
+                <StackPanel Margin="0,0,16,0">
+                  <TextBox Style="{StaticResource SelectableText}" Text="For modders" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" />
+                  <TextBox Style="{StaticResource SelectableMuted}" Margin="0,4,0,0"
+                           Text="Want your mod in the one-click install list? Send it in with the form. Every mod is reviewed before it is added, and a mod may be declined or removed at any time, with an explanation." />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
+            <Border v:CardColumns.Column="1" Background="{StaticResource Card}" CornerRadius="4" Padding="16" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBox Style="{StaticResource SelectableText}" Text="Privacy and license" FontWeight="SemiBold" FontSize="{StaticResource SizeName}" />
+                <Grid Margin="0,4,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="{StaticResource TextMaxWidth}" />
+                  </Grid.ColumnDefinitions>
+                  <RichTextBox Style="{StaticResource SelectableRich}">
+                    <FlowDocument>
+                      <Paragraph>No analytics and nothing about you is sent. The manager only reads public release pages and the public one-click list on <Hyperlink NavigateUri="https://github.com/Alcar-s-Mods/.github/blob/main/mod-manager/catalog.json" Click="OnLink" ToolTip="Open the one-click list on GitHub">GitHub</Hyperlink>. MIT License, © 2026 Alcar.</Paragraph>
+                    </FlowDocument>
+                  </RichTextBox>
+                </Grid>
+              </StackPanel>
+            </Border>
+          </v:CardColumns>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+
+    <!-- Status bar: the result of the last action. -->
+    <Border Grid.Row="3" Background="{StaticResource ParchmentDark}" Padding="16,8" Margin="0,16,0,0">
+      <DockPanel>
+        <TextBox Style="{StaticResource SelectableText}" Text="{Binding Status, Mode=OneWay}" TextWrapping="NoWrap" MaxWidth="Infinity" VerticalAlignment="Center" Margin="0,0,16,0" />
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>
